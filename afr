@@ -184,6 +184,13 @@ cleanup_suite() {
     local status=$?
     trap - EXIT
     if [[ "$project" =~ ^afr-test-[0-9a-f]{16}$ && "$scratch" =~ ^/tmp/afr-test\.[a-zA-Z0-9]{10}$ ]]; then
+        if [[ -n "${runner_pid:-}" ]]; then
+            kill -TERM "$runner_pid" 2>/dev/null || true
+            wait "$runner_pid" || true
+            while read -r tag; do
+                if [[ "$tag" == "$project-env-"*:local ]]; then docker image rm "$tag" || status=1; fi
+            done < <(docker image ls --filter "label=afr.owner=$project" --format '{{.Repository}}:{{.Tag}}')
+        fi
         if [[ "$started" == yes ]]; then
             if (( status != 0 )); then stack ps -a || true; fi
             stack --profile maintenance down --volumes --rmi local || status=1
@@ -209,6 +216,7 @@ suite() (
     config="$scratch/test.env"
     inbox="$scratch/inbox"
     port=0
+    runner_port=0
     mkdir -- "$inbox"
     generate_config > "$config"
     export AFR_TEST_PASSWORD
@@ -221,7 +229,7 @@ suite() (
     case "$kind" in
         check) stack build api go-check web-check ;;
         ingest) stack build api go-check ;;
-        e2e) stack build api web browser ;;
+        e2e|sandbox) stack build api web browser ;;
     esac
     prepare_database
     case "$kind" in
@@ -233,10 +241,25 @@ suite() (
         ingest)
             stack run --rm --no-deps -T go-check go test -count=1 -race -v ./...
             ;;
-        e2e)
+        e2e|sandbox)
             printf '%s\n' "$AFR_TEST_PASSWORD" | stack run --rm --no-deps -T api admin-create
             start_services
-            stack run --rm --no-deps -T browser
+            if [[ "$kind" == sandbox ]]; then
+                build_runner
+                launch_runner > "$scratch/runner.log" 2>&1
+                for ((i=0; i<480; i++)); do
+                    grep -q 'runner ready' "$scratch/runner.log" && break
+                    kill -0 "$runner_pid" 2>/dev/null || break
+                    sleep 1
+                done
+                if ! grep -q 'runner ready' "$scratch/runner.log"; then
+                    tail -n 8 "$scratch/runner.log"
+                    fail 'Sandbox readiness failed.'
+                fi
+                stack run --rm --no-deps -T browser python -m pytest -ra -p no:cacheprovider sandbox
+            else
+                stack run --rm --no-deps -T browser
+            fi
             ;;
     esac
 )
@@ -244,10 +267,10 @@ suite() (
 case "${1:-}" in
     -h|--help|help) usage; exit 0 ;;
     test)
-        [[ $# == 2 ]] || fail 'Specify one suite: ingest, e2e, all.'
+        [[ $# == 2 ]] || fail 'Specify one suite: ingest, sandbox, e2e, all.'
         case "$2" in
-            ingest|e2e|all) ;;
-            *) fail 'Unavailable suite. Stage 01 supports ingest, e2e and all.' ;;
+            ingest|sandbox|e2e|all) ;;
+            *) fail 'Unavailable suite. Supported suites: ingest, sandbox, e2e and all.' ;;
         esac
         ;;
     admin) [[ $# == 2 && ( "$2" == create || "$2" == recover ) ]] || fail 'Use admin create or admin recover.' ;;
@@ -302,11 +325,12 @@ case "$1" in
         stack run --rm --no-deps -T worker reconcile
         ;;
     check) suite check ;;
-    verify) suite check; suite ingest; suite e2e ;;
+    verify) suite check; suite ingest; suite sandbox; suite e2e ;;
     test)
         if [[ "$2" == all ]]; then
-            echo 'Implemented suites: ingest, e2e'
+            echo 'Implemented suites: ingest, sandbox, e2e'
             suite ingest
+            suite sandbox
             suite e2e
         else
             suite "$2"

@@ -30,4 +30,5 @@ services:
       AFR_TESTING: "1"
     volumes:
       - ./tests/e2e:/tests/e2e:ro
+      - ./tests/sandbox:/tests/sandbox:ro
       - "${WATCH_DIR:?}:/inbox"
