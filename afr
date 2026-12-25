@@ -248,9 +248,9 @@ case "$1" in
         read_local_config
         stack up -d --wait --wait-timeout 120 db
         if [[ -t 0 ]]; then
-            read -rs -p 'New password for admin (12..256 characters): ' pass
+            IFS= read -rs -p 'New password for admin (12..256 characters): ' pass
             printf '\n'
-            read -rs -p 'Repeat password: ' confirm
+            IFS= read -rs -p 'Repeat password: ' confirm
             printf '\n'
             [[ "$pass" == "$confirm" ]] || fail 'Passwords do not match.'
         else

@@ -33,6 +33,27 @@ func roster(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
 	return err
 }
+
+// Check the session/key and role again inside the transaction. An administrator
+// may have been blocked or demoted while their request body was being read.
+func authorizeRoster(ctx context.Context, tx pgx.Tx, p principal) error {
+	if err := roster(ctx, tx); err != nil {
+		return err
+	}
+	var allowed bool
+	err := tx.QueryRow(ctx, `SELECT enabled AND role='admin' AND
+ (EXISTS (SELECT 1 FROM sessions WHERE user_id=u.id AND digest=$2 AND expires_at>now())
+ OR EXISTS (SELECT 1 FROM api_keys WHERE user_id=u.id AND digest=$3 AND revoked_at IS NULL AND expires_at>now()))
+ FROM users u WHERE id=$1`, p.User.ID, p.session, p.key).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return denied
+	}
+	return nil
+}
+
 func Bootstrap(ctx context.Context, pool *pgxpool.Pool, password string, recoverAccess bool) error {
 	hash, err := encodePassword(password)
 	if err != nil {
@@ -103,6 +124,9 @@ func (a *API) createUser(_ http.ResponseWriter, r *http.Request, p principal) (r
 		return response{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err = authorizeRoster(ctx, tx, p); err != nil {
+		return response{}, err
+	}
 	u, err := scanUser(tx.QueryRow(ctx, `INSERT INTO users(login,role,password_hash) VALUES ($1,$2,$3) RETURNING `+userCols, in.Login, in.Role, hash))
 	var dbErr *pgconn.PgError
 	if errors.As(err, &dbErr) && dbErr.Code == "23505" {
@@ -152,15 +176,8 @@ func (a *API) updateUser(_ http.ResponseWriter, r *http.Request, p principal) (r
 		return response{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = roster(ctx, tx); err != nil {
+	if err = authorizeRoster(ctx, tx, p); err != nil {
 		return response{}, err
-	}
-	var stillAdmin bool
-	if err = tx.QueryRow(ctx, `SELECT enabled AND role='admin' FROM users WHERE id=$1`, p.User.ID).Scan(&stillAdmin); err != nil {
-		return response{}, err
-	}
-	if !stillAdmin {
-		return response{}, denied
 	}
 	u, err := scanUser(tx.QueryRow(ctx, `UPDATE users SET role=coalesce($2,role),
  enabled=coalesce($3,enabled),password_hash=coalesce(nullif($4,''),password_hash),
@@ -182,7 +199,11 @@ func (a *API) updateUser(_ http.ResponseWriter, r *http.Request, p principal) (r
 	}
 	actions := []string{}
 	if in.Enabled != nil {
-		actions = append(actions, "set_enabled")
+		if u.Enabled {
+			actions = append(actions, "enable_user")
+		} else {
+			actions = append(actions, "disable_user")
+		}
 	}
 	if in.Role != nil {
 		actions = append(actions, "set_role_"+u.Role)

@@ -37,6 +37,7 @@ type principal struct {
 	User    User   `json:"user"`
 	CSRF    string `json:"csrf_token"`
 	session string
+	key     string
 }
 
 func (p principal) can(role string) bool {
@@ -128,6 +129,7 @@ func (a *API) authorize(r *http.Request, browser bool) (principal, error) {
 			return p, badOrigin
 		}
 		raw = strings.TrimPrefix(auth, "Bearer ")
+		p.key = digest(raw)
 		sql = `SELECT u.id,u.login,u.role,u.enabled,u.created_at,'' FROM api_keys k JOIN users u ON u.id=k.user_id
  WHERE k.digest=$1 AND k.revoked_at IS NULL AND k.expires_at>now() AND u.enabled`
 	} else {

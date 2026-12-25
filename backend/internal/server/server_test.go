@@ -272,3 +272,23 @@ func TestArchiveCursors(t *testing.T) {
 		t.Fatal(state)
 	}
 }
+
+func TestRoleChangeDuringOperation(t *testing.T) {
+	db, c := setup(t)
+	admin := c.login(t, "admin")
+	id := admin.call(t, 201, "POST", "/users", fmt.Sprintf(`{"login":"temporary","role":"admin","password":%q}`, password))["id"].(string)
+	other := c.login(t, "temporary")
+	api := API{pool: db, origins: map[string]bool{origin: true}}
+	r := httptest.NewRequest("POST", prefix+"/users", strings.NewReader(fmt.Sprintf(`{"login":"late","role":"admin","password":%q}`, password)))
+	r.AddCookie(other.cookie)
+	r.Header.Set("Origin", origin)
+	r.Header.Set("X-CSRF-Token", other.csrf)
+	p, err := api.authorize(r, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin.call(t, 200, "PATCH", "/users/"+id, `{"role":"viewer"}`)
+	if _, err = api.createUser(httptest.NewRecorder(), r, p); err != denied {
+		t.Fatal("stale authorization", err)
+	}
+}
