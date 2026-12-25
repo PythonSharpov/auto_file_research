@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!pyproject.toml
+!alembic.ini
+!afr/**/*.py
+!alembic/**/*.py
+!alembic/**/*.mako
+!migrations/**/*.py
+!migrations/**/*.mako
+!tests/**/*.py
