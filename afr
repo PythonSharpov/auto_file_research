@@ -7,6 +7,7 @@ config="$root/.env"
 project=
 inbox=./afr-inbox
 port=8080
+runner_port=8010
 extra=()
 
 # Only the explicit env file controls this project. In particular a caller's
@@ -17,8 +18,8 @@ done
 
 fail() { printf 'afr: %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|check|verify|test {ingest|e2e|all}'
-    printf '%s\n' 'Stage 01: the sandbox runner is not available yet.'
+    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|runner|check|verify|test {ingest|sandbox|e2e|all}'
+
 }
 
 prerequisites() {
@@ -55,6 +56,7 @@ generate_config() {
                 ;;
             WATCH_DIR) val=$inbox ;;
             AFR_PORT) val=$port ;;
+            AFR_RUNNER_PORT) val=$runner_port ;;
             ''|'#'*) continue ;;
             *) if [[ "$val" == GENERATE ]]; then val=$(openssl rand -hex 32); fi ;;
         esac
@@ -79,6 +81,8 @@ read_local_config() {
             COMPOSE_PROJECT_NAME) project=$value ;;
             WATCH_DIR) inbox=$value ;;
             AFR_PORT) port=$value ;;
+            AFR_RUNNER_PORT) runner_port=$value ;;
+            AFR_RUNNER_SECRET) [[ "$value" =~ ^[a-f0-9]{64}$ ]] || fail "Invalid runner secret" ;;
             AFR_DB_*_PASSWORD)
                 [[ "$value" =~ ^[a-zA-Z0-9_-]{16,}$ ]] ||
                     fail "Invalid $key. Use openssl rand -hex 32. See docs/operations.md."
@@ -131,7 +135,7 @@ doctor() {
     openssl version
     docker version --format 'Docker {{.Server.Version}} ({{.Server.Os}})'
     docker compose version
-    echo 'Directories: OK. Stage 01 has no sandbox runner.'
+    echo 'Directories: OK. Start ./afr runner separately after ./afr up.'
 }
 
 prepare_database() {
@@ -146,18 +150,34 @@ prepare() {
     mkdir -p -- "$inbox"
     stack build api web
     # Keep old workers away from the schema while upgrading.
-    stack stop web watcher worker api
+    stack stop web watcher worker dispatch api
     prepare_database
 }
 
 start_services() {
     stack run --rm --no-deps -T api admin-check
     # api readiness depends on heartbeats from BOTH background processes.
-    if ! stack up -d --wait --wait-timeout 150 worker watcher api web; then
+    if ! stack up -d --wait --wait-timeout 150 worker watcher dispatch api web; then
         stack ps -a
         fail 'Readiness failed. Inspect api, worker and watcher logs. See docs/operations.md.'
     fi
-    echo 'api: ready | worker: active | watcher: active | runner: unavailable until stage 02'
+    echo 'api: ready | worker: active | watcher: active | runner: start ./afr runner'
+}
+
+build_runner() {
+    docker build --target runner -f backend/Dockerfile --output "type=local,dest=$scratch/bin" .
+    chmod 700 "$scratch/bin/runner"
+}
+
+launch_runner() {
+    local address secret
+    address=$(stack port dispatch 8010)
+    [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]] || fail 'Expected a loopback dispatcher.'
+    secret=$(sed -n 's/^AFR_RUNNER_SECRET=//p' "$config")
+    AFR_PROJECT="$project" AFR_RUNNER_SECRET="$secret" AFR_RUNNER_PORT="${address##*:}" \
+        "$scratch/bin/runner" &
+    runner_pid=$!
+    trap 'kill -TERM "$runner_pid" 2>/dev/null || true' INT TERM
 }
 
 cleanup_suite() {
@@ -223,7 +243,6 @@ suite() (
 
 case "${1:-}" in
     -h|--help|help) usage; exit 0 ;;
-    runner) fail 'Runner is unavailable until stage 02.' ;;
     test)
         [[ $# == 2 ]] || fail 'Specify one suite: ingest, e2e, all.'
         case "$2" in
@@ -232,7 +251,7 @@ case "${1:-}" in
         esac
         ;;
     admin) [[ $# == 2 && ( "$2" == create || "$2" == recover ) ]] || fail 'Use admin create or admin recover.' ;;
-    doctor|setup|up|down|reconcile|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
+    doctor|setup|up|down|reconcile|runner|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
     *) usage >&2; exit 2 ;;
 esac
 prerequisites
@@ -240,6 +259,9 @@ case "$1" in
     doctor) doctor ;;
     setup)
         if [[ ! -e "$config" ]]; then create_local_config; fi
+        if [[ -f "$config" && ! -L "$config" ]] && ! grep -q '^AFR_RUNNER_SECRET=' "$config"; then
+            printf '\nAFR_RUNNER_SECRET=%s\n' "$(openssl rand -hex 32)" >> "$config"
+        fi
         read_local_config
         prepare
         echo 'Ready. First installation or upgrade from Python: ./afr admin create, then ./afr up.'
@@ -265,6 +287,14 @@ case "$1" in
         prepare
         start_services
         echo "Open http://127.0.0.1:$port/"
+        ;;
+    runner)
+        read_local_config
+        scratch=$(mktemp -d /tmp/afr-runner.XXXXXXXXXX)
+        trap 'rm -rf -- "$scratch"' EXIT
+        build_runner
+        launch_runner
+        wait "$runner_pid"
         ;;
     down) read_local_config; stack down ;;
     reconcile)

@@ -18,6 +18,7 @@ var ErrLeaseLost = errors.New("job lease no longer owned")
 
 type Claim struct {
 	JobID, RunID, WorkerID string
+	Task, Kind             string
 	Attempt                int
 	Version                string
 	Snapshot               json.RawMessage
@@ -88,9 +89,13 @@ func Acquire(ctx context.Context, pool *pgxpool.Pool, workerID string) (*Claim, 
 // competing transaction can hold the row past expiration.
 func owned(ctx context.Context, pool *pgxpool.Pool, c Claim, fn func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `SELECT 1 FROM jobs WHERE job_id=$1 AND run_id=$2
-            AND kind='run' AND worker_id=$3 AND attempt=$4 AND lease_until>clock_timestamp()
-            FOR UPDATE`, c.JobID, c.RunID, c.WorkerID, c.Attempt)
+		task, kind := c.Task, c.Kind
+		if kind == "" {
+			task, kind = c.RunID, "run"
+		}
+		tag, err := tx.Exec(ctx, `SELECT 1 FROM jobs WHERE job_id=$1 AND task_key=$2
+            AND kind=$5 AND worker_id=$3 AND attempt=$4 AND lease_until>clock_timestamp()
+            FOR UPDATE`, c.JobID, task, c.WorkerID, c.Attempt, kind)
 		if err != nil {
 			return err
 		}
@@ -115,6 +120,9 @@ func Renew(ctx context.Context, pool *pgxpool.Pool, c Claim) error {
 // Retry schedules a transient failure without resetting the attempt counter.
 func Retry(ctx context.Context, pool *pgxpool.Pool, c Claim, delay time.Duration) error {
 	if c.Attempt >= maxAttempts {
+		if c.Task != "" {
+			return CompleteOperation(ctx, pool, c, "attempts_exhausted", nil, nil)
+		}
 		return Finish(ctx, pool, c, nil, "attempts_exhausted")
 	}
 	return owned(ctx, pool, c, func(tx pgx.Tx) error {

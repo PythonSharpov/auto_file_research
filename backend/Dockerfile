@@ -8,6 +8,11 @@ COPY backend/cmd ./cmd
 COPY docs/contracts/openapi.json /app/openapi.json
 RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /app/afr ./cmd/afr
 
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /bin-runner ./cmd/runner
+
+FROM scratch AS runner
+COPY --from=build /bin-runner /runner
+
 FROM scratch AS runtime
 COPY --from=build /app /app
 USER 10001:10001

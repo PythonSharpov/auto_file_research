@@ -146,6 +146,15 @@ func run(ctx context.Context, cmd string) error {
 	switch cmd {
 	case "admin-check":
 		return nil
+	case "dispatch":
+		key := os.Getenv("AFR_RUNNER_SECRET")
+		if len(key) < 32 {
+			return errors.New("runner secret required")
+		}
+		queue.ServeOperations(ctx, pool, 2)
+		srv := http.Server{Addr: ":8010", Handler: server.Dispatcher(pool, cfg, key), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 60 * time.Second}
+		go func() { <-ctx.Done(); _ = srv.Close() }()
+		return srv.ListenAndServe()
 	case "api":
 		return serve(ctx, pool, cfg)
 	case "watcher":
