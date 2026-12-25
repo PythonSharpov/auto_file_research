@@ -1,0 +1,11 @@
+*
+!package*.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!eslint.config.js
+!.prettierignore
+!nginx.conf
+!src/
+!public/
+!scripts/

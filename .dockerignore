@@ -1,0 +1,14 @@
+.git
+.env*
+**/.env*
+**/node_modules
+**/__pycache__
+**/.venv
+**/dist
+**/test-results
+**/coverage
+afr-inbox
+data
+inbox
+objects
+pgdata

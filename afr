@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+root=$(pwd -P)
+config="$root/.env"
+project=
+inbox=./afr-inbox
+port=8080
+extra=()
+
+# Only the explicit env file controls this project. In particular a caller's
+# exported credentials, project name or watch directory must not reach tests.
+for name in "${!AFR_@}" "${!COMPOSE_@}" WATCH_DIR; do
+    unset "$name"
+done
+
+fail() { printf 'afr: %s\n' "$*" >&2; exit 1; }
+usage() {
+    printf '%s\n' 'Usage: ./afr doctor|setup|up|down|reconcile|check|test {ingest|e2e|all}'
+    printf '%s\n' 'Stage 01: the sandbox runner is not available yet.'
+}
+
+prerequisites() {
+    local tool version platform
+    [[ "$OSTYPE" == linux* ]] || fail 'Use Bash on Linux or inside WSL2.'
+    (( BASH_VERSINFO[0] >= 4 )) || fail 'Install Bash >= 4.'
+    for tool in docker openssl realpath mktemp; do
+        command -v "$tool" >/dev/null || fail "Missing $tool. See docs/operations.md."
+    done
+    version=$(docker compose version --short) || fail 'Install the Docker Compose plugin.'
+    [[ "$version" =~ ^v?([0-9]+)\.([0-9]+) ]] || fail 'Cannot parse Docker Compose version.'
+    (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 24) )) ||
+        fail 'Update Docker Compose to at least 2.24.'
+    platform=$(docker info --format '{{.OSType}}') ||
+        fail 'Start Docker, check Linux user access and WSL integration.'
+    [[ "$platform" == linux ]] || fail 'Switch Docker Desktop to Linux containers.'
+    (( EUID != 0 )) || fail 'Run as the Linux user who owns the inbox, without sudo.'
+    AFR_UID=$(id -u)
+    AFR_GID=$(id -g)
+    export AFR_UID AFR_GID
+}
+
+stack() {
+    docker compose --project-directory "$root" --env-file "$config" \
+        -p "$project" -f "$root/compose.yaml" "${extra[@]}" "$@"
+}
+
+generate_config() {
+    local key val
+    while IFS='=' read -r key val; do
+        case "$key" in
+            COMPOSE_PROJECT_NAME)
+                if [[ -n "$project" ]]; then val=$project; else val="afr-$(openssl rand -hex 8)"; fi
+                ;;
+            WATCH_DIR) val=$inbox ;;
+            AFR_PORT) val=$port ;;
+            ''|'#'*) continue ;;
+            *) if [[ "$val" == GENERATE ]]; then val=$(openssl rand -hex 32); fi ;;
+        esac
+        printf '%s=%s\n' "$key" "$val"
+    done < "$root/.env.example"
+}
+
+create_local_config() (
+    local tmp
+    tmp=$(mktemp "$root/.env.XXXXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    generate_config > "$tmp"
+    # A hard link publishes the complete file without replacing an existing one.
+    ln -- "$tmp" "$config"
+)
+
+read_local_config() {
+    local key value
+    [[ -f "$config" && ! -L "$config" ]] || fail 'Missing regular .env. Run ./afr setup.'
+    while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        case "$key" in
+            COMPOSE_PROJECT_NAME) project=$value ;;
+            WATCH_DIR) inbox=$value ;;
+            AFR_PORT) port=$value ;;
+            AFR_PASSWORD|AFR_SESSION_SECRET|AFR_API_KEY|AFR_DB_*_PASSWORD)
+                [[ "$value" =~ ^[a-zA-Z0-9_-]{16,}$ ]] ||
+                    fail "Invalid $key. Use openssl rand -hex 32. See docs/operations.md."
+                ;;
+        esac
+    done < "$config"
+    [[ "$project" =~ ^afr-[a-z0-9_-]+$ ]] || fail 'Check COMPOSE_PROJECT_NAME in .env.'
+    [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) ||
+        fail 'AFR_PORT must be 1..65535.'
+    local unsafe_path='[$#:"'\''\]'
+    [[ -n "$inbox" && ! "$inbox" =~ $unsafe_path ]] ||
+        fail 'Use a plain Linux path in WATCH_DIR. See docs/operations.md.'
+    inbox=$(realpath -m -- "$inbox")
+    [[ "$root/" != "$inbox/"* && "$inbox" != / ]] ||
+        fail 'WATCH_DIR must be separate from the project root and its parent directories.'
+    # Avoid accidental ingestion or publication of source, data and build inputs.
+    if [[ "$inbox/" == "$root/"* && "$inbox" != "$root/afr-inbox" ]]; then
+        fail 'Use ./afr-inbox or a dedicated directory outside the repository.'
+    fi
+    export WATCH_DIR="$inbox" AFR_PORT="$port"
+    stack config --quiet
+}
+
+check_inbox() {
+    if [[ -d "$inbox" ]]; then
+        [[ -x "$inbox" && -r "$inbox" && -w "$inbox" ]] ||
+            fail 'Check permissions on WATCH_DIR.'
+    else
+        local parent
+        parent=$(dirname -- "$inbox")
+        while [[ ! -e "$parent" ]]; do parent=$(dirname -- "$parent"); done
+        [[ -d "$parent" && -x "$parent" && -w "$parent" ]] ||
+            fail 'WATCH_DIR cannot be created. Check its parent directory.'
+    fi
+}
+
+doctor() {
+    if [[ -e "$config" ]]; then read_local_config; fi
+    [[ -w "$root" && -d "$root/backend" && -d "$root/frontend" && -w /tmp ]] ||
+        fail 'Check project and /tmp permissions.'
+    check_inbox
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+        [[ -n "$project" && -n "$(stack ps -q web)" ]] ||
+            fail "127.0.0.1:$port is in use. Choose another AFR_PORT in .env."
+        echo "web: running on 127.0.0.1:$port"
+    else
+        echo "web: 127.0.0.1:$port available"
+    fi
+    printf 'Bash %s | ' "$BASH_VERSION"
+    openssl version
+    docker version --format 'Docker {{.Server.Version}} ({{.Server.Os}})'
+    docker compose version
+    echo 'Directories: OK. Stage 01 has no sandbox runner.'
+}
+
+prepare_database() {
+    stack up -d --wait --wait-timeout 120 db
+    stack run --rm --no-deps -T storage-init
+    stack run --rm --no-deps -T migrate
+    stack exec -T db psql -X -U postgres -d afr < "$root/infra/verify.sql"
+}
+
+prepare() {
+    check_inbox
+    mkdir -p -- "$inbox"
+    stack build api web
+    prepare_database
+}
+
+start_services() {
+    # api readiness depends on heartbeats from BOTH background processes.
+    if ! stack up -d --wait --wait-timeout 150 worker watcher api web; then
+        stack ps -a
+        fail 'Readiness failed. Inspect api, worker and watcher logs. See docs/operations.md.'
+    fi
+    echo 'api: ready | worker: active | watcher: active | runner: unavailable until stage 02'
+}
+
+cleanup_suite() {
+    local status=$?
+    trap - EXIT
+    if [[ "$project" =~ ^afr-test-[0-9a-f]{16}$ && "$scratch" =~ ^/tmp/afr-test\.[a-zA-Z0-9]{10}$ ]]; then
+        if [[ "$started" == yes ]]; then
+            if (( status != 0 )); then stack ps -a || true; fi
+            stack --profile maintenance down --volumes --rmi local || status=1
+            if docker image inspect "$project-backend:local" >/dev/null 2>&1; then
+                docker image rm "$project-backend:local" >/dev/null || status=1
+            fi
+        fi
+        rm -rf -- "$scratch" || status=1
+    else
+        echo 'Unexpected test project or temporary path. Automatic cleanup refused.' >&2
+        status=1
+    fi
+    exit "$status"
+}
+
+suite() (
+    local kind=$1 scratch started=no
+    project="afr-test-$(openssl rand -hex 8)"
+    scratch=$(mktemp -d /tmp/afr-test.XXXXXXXXXX)
+    trap cleanup_suite EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    config="$scratch/test.env"
+    inbox="$scratch/inbox"
+    port=0
+    mkdir -- "$inbox"
+    generate_config > "$config"
+    export AFR_TEST_ORIGIN=',http://127.0.0.1'
+    extra=(-f "$root/infra/compose.test.yaml")
+    printf '\n=== %s | isolated project %s ===\n' "$kind" "$project"
+    stack config --quiet
+    started=yes
+    case "$kind" in
+        check) stack build api web-check ;;
+        ingest) stack build api ;;
+        e2e) stack build api web browser ;;
+    esac
+    prepare_database
+    case "$kind" in
+        check)
+            stack run --rm --no-deps -T -v "$root/docs:/docs:ro" api sh -ec '
+                python -m ruff check .
+                python -m ruff format --check .
+                python -m afr.openapi --check
+            '
+            stack run --rm --no-deps -T migrate alembic check
+            stack run --rm --no-deps -T web-check
+            ;;
+        ingest)
+            stack run --rm --no-deps -T -e AFR_TESTING=1 api \
+                python -m pytest -ra -p no:cacheprovider tests
+            ;;
+        e2e)
+            start_services
+            stack run --rm --no-deps -T browser
+            ;;
+    esac
+)
+
+case "${1:-}" in
+    -h|--help|help) usage; exit 0 ;;
+    runner) fail 'Runner is unavailable until stage 02.' ;;
+    test)
+        [[ $# == 2 ]] || fail 'Specify one suite: ingest, e2e, all.'
+        case "$2" in
+            ingest|e2e|all) ;;
+            *) fail 'Unavailable suite. Stage 01 supports ingest, e2e and all.' ;;
+        esac
+        ;;
+    doctor|setup|up|down|reconcile|check) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
+    *) usage >&2; exit 2 ;;
+esac
+prerequisites
+case "$1" in
+    doctor) doctor ;;
+    setup)
+        if [[ ! -e "$config" ]]; then create_local_config; fi
+        read_local_config
+        prepare
+        echo 'Ready. Run ./afr up and sign in with AFR_PASSWORD from your private .env.'
+        ;;
+    up)
+        read_local_config
+        prepare
+        start_services
+        echo "Open http://127.0.0.1:$port/"
+        ;;
+    down) read_local_config; stack down ;;
+    reconcile)
+        read_local_config
+        stack run --rm --no-deps -T worker python -m afr.reconcile
+        ;;
+    check) suite check ;;
+    test)
+        if [[ "$2" == all ]]; then
+            echo 'Implemented suites: ingest, e2e'
+            suite ingest
+            suite e2e
+        else
+            suite "$2"
+        fi
+        ;;
+esac
