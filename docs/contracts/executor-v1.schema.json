@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "Executor/v1"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "job_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "token": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kind": {
+          "enum": [
+            "validate",
+            "build",
+            "trial"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "action",
+                "condition",
+                "yara",
+                "zip",
+                "zip_recursive",
+                "environment",
+                "runtime"
+              ]
+            },
+            "source": {
+              "type": "string"
+            },
+            "routes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "source"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "policy": {
+              "enum": [
+                "ANY",
+                "ALL"
+              ]
+            },
+            "image": {
+              "type": "string"
+            },
+            "python": {
+              "type": "string"
+            },
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "metadata": {
+              "type": "object",
+              "properties": {
+                "sha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "sha1": {
+                  "type": "string"
+                },
+                "md5": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "format": {
+                  "type": "string"
+                },
+                "header": {},
+                "lineage": {
+                  "type": "array",
+                  "items": {}
+                }
+              },
+              "required": [
+                "sha256",
+                "sha1",
+                "md5",
+                "size",
+                "format",
+                "header",
+                "lineage"
+              ],
+              "additionalProperties": false
+            },
+            "previous_results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activation_id": {
+                    "type": "string"
+                  },
+                  "artifact_id": {
+                    "type": "string"
+                  },
+                  "node_id": {
+                    "type": "string"
+                  },
+                  "instance_path": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "module_id": {
+                    "type": "string"
+                  },
+                  "module_version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "enum": [
+                      "json",
+                      "text"
+                    ]
+                  },
+                  "value": {}
+                },
+                "required": [
+                  "activation_id",
+                  "artifact_id",
+                  "node_id",
+                  "instance_path",
+                  "module_id",
+                  "module_version",
+                  "kind",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "used": {
+              "type": "object",
+              "properties": {
+                "depth": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "depth",
+                "count",
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "previous_results",
+            "used"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema",
+        "attempt",
+        "job_id",
+        "operation_id",
+        "token",
+        "kind",
+        "input"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "Executor/v1"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_code": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payload": {},
+        "logs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "attempt",
+        "duration_ms",
+        "error_code"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

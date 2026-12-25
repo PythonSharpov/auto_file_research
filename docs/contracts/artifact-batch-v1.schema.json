@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "ArtifactBatch/v1"
+    },
+    "mode": {
+      "enum": [
+        "keep",
+        "replace"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "json",
+            "text"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ordinal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slot": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "emit": {
+            "type": "boolean"
+          },
+          "parent_slot": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "format": {
+            "type": "string"
+          },
+          "header": {},
+          "md5": {
+            "type": "string"
+          },
+          "sha1": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordinal",
+          "slot",
+          "label",
+          "size",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 100
+    }
+  },
+  "required": [
+    "schema",
+    "mode",
+    "result",
+    "items"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "mode": {
+        "const": "keep"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "items": {
+        "maxItems": 0
+      }
+    }
+  }
+}
