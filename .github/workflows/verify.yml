@@ -1,0 +1,84 @@
+name: Verify
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: afr project
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: afr project
+          persist-credentials: false
+
+      - name: Validate CLI and install from scratch
+        run: |
+          bash -n ./afr
+          ./afr doctor
+          ./afr setup
+          sed -i "s|^WATCH_DIR=.*|WATCH_DIR=$RUNNER_TEMP/afr inbox|" .env
+          before=$(sha256sum .env)
+          ./afr setup
+          test "$before" = "$(sha256sum .env)"
+          test -d "$RUNNER_TEMP/afr inbox"
+          test "$(stat -c %a .env)" = 600
+          ./afr up
+          ./afr doctor
+          curl -fsS http://127.0.0.1:8080/health/live >/dev/null
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<html'
+
+      - name: Check migrations, lint, formatting, OpenAPI, client build and Vitest
+        run: ./afr check
+
+      - name: Ingestion suite on PostgreSQL
+        run: ./afr test ingest
+
+      - name: Browser suite on the full stack
+        run: ./afr test e2e
+
+      - name: Repeat all suites with fresh test projects
+        run: ./afr test all
+
+      - name: Verify the original stack, watch directory and restart
+        run: |
+          api=http://127.0.0.1:8080/api/v1
+          key=$(sed -n 's/^AFR_API_KEY=//p' .env)
+          auth="Authorization: Bearer $key"
+          curl -fsS -H "$auth" "$api/files" | jq -e '.items | length == 0'
+          file="$RUNNER_TEMP/afr inbox/ci.txt"
+          printf '%s' 'AFR CI synthetic sample' >"$file.part"
+          mv "$file.part" "$file"
+          sha=$(sha256sum "$file" | cut -d ' ' -f1)
+          runs() {
+            curl -fsS -H "$auth" "$api/files/$sha/runs" |
+              jq -er 'select((.items | length) == 1 and .items[0].status == "succeeded") | .items[0].run_id'
+          }
+          for _ in {1..30}; do
+            if run_id=$(runs 2>/dev/null); then break; fi
+            sleep 1
+          done
+          test -n "$run_id"
+          ./afr down
+          ./afr setup
+          ./afr up
+          test "$run_id" = "$(runs)"
+          ./afr reconcile
+          test -f "$file"
+          test -z "$(git status --porcelain)"
+
+      - name: Stop the local stack
+        if: always() && hashFiles('afr project/.env') != ''
+        run: ./afr down

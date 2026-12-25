@@ -1,0 +1,122 @@
+x-backend: &backend
+  image: "${COMPOSE_PROJECT_NAME:?run ./afr setup}-backend:local"
+  pull_policy: never
+  user: "${AFR_UID:-10001}:${AFR_GID:-10001}"
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-application: &application
+  <<: *backend
+  depends_on:
+    db:
+      condition: service_healthy
+  environment: &runtime
+    DATABASE_URL: "postgresql+psycopg://afr_app:${AFR_DB_APP_PASSWORD:?run ./afr setup}@db:5432/afr"
+    AFR_STORE: /data
+    AFR_INBOX: /inbox
+    AFR_WATCH_MODE: "${AFR_WATCH_MODE:-stable}"
+    AFR_WATCH_SECONDS: "${AFR_WATCH_SECONDS:-2}"
+    AFR_MAX_FILE_BYTES: "${AFR_MAX_FILE_BYTES:-67108864}"
+    AFR_MAX_BATCH_BYTES: "${AFR_MAX_BATCH_BYTES:-134217728}"
+    AFR_MAX_FILES: "${AFR_MAX_FILES:-32}"
+
+services:
+  db:
+    image: postgres:16.16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+    environment:
+      POSTGRES_DB: afr
+      POSTGRES_PASSWORD: "${AFR_DB_ADMIN_PASSWORD:?run ./afr setup}"
+      AFR_DB_OWNER_PASSWORD: "${AFR_DB_OWNER_PASSWORD:?run ./afr setup}"
+      AFR_DB_APP_PASSWORD: "${AFR_DB_APP_PASSWORD:?run ./afr setup}"
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infra/01-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "afr"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+
+  storage-init:
+    <<: *backend
+    profiles: [maintenance]
+    user: "0:0"
+    cap_add: [CHOWN]
+    # Only an unclaimed volume may be assigned. Never chown existing objects.
+    command:
+      - sh
+      - -ec
+      - |
+        if [ "$$(stat -c %u /data)" = 0 ]; then
+          chmod 700 /data
+          chown "${AFR_UID:-10001}:${AFR_GID:-10001}" /data
+        fi
+        test "$$(stat -c %u /data)" = "${AFR_UID:-10001}" || {
+          echo "Wrong store UID. Run ./afr as the original Linux user." >&2
+          exit 1
+        }
+    volumes:
+      - originals:/data
+
+  migrate:
+    <<: *backend
+    profiles: [maintenance]
+    environment:
+      DATABASE_URL: "postgresql+psycopg://afr_owner:${AFR_DB_OWNER_PASSWORD:?run ./afr setup}@db:5432/afr"
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *application
+    build: ./backend
+    environment:
+      <<: *runtime
+      AFR_PASSWORD: "${AFR_PASSWORD:?run ./afr setup}"
+      AFR_API_KEY: "${AFR_API_KEY:?run ./afr setup}"
+      AFR_SESSION_SECRET: "${AFR_SESSION_SECRET:?run ./afr setup}"
+      AFR_ORIGINS: "http://127.0.0.1:${AFR_PORT:-8080},http://localhost:${AFR_PORT:-8080}${AFR_TEST_ORIGIN:-}"
+    volumes:
+      - originals:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 3s
+      timeout: 6s
+      retries: 30
+
+  worker:
+    <<: *application
+    command: ["python", "-m", "afr.worker"]
+    volumes:
+      - originals:/data:ro
+
+  watcher:
+    <<: *application
+    command: ["python", "-m", "afr.watcher"]
+    volumes:
+      - originals:/data
+      - type: bind
+        source: "${WATCH_DIR:?run ./afr setup}"
+        target: /inbox
+        read_only: true
+        bind:
+          create_host_path: false
+
+  web:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AFR_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health/ready"]
+      interval: 3s
+      timeout: 6s
+      retries: 30
+
+volumes:
+  database:
+  originals:

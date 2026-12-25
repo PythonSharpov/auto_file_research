@@ -1,0 +1,23 @@
+services:
+  web-check:
+    build:
+      context: ./frontend
+      target: build
+    volumes:
+      - ./docs/contracts:/docs/contracts:ro
+    command: ["sh", "-ec", "npm run check && npm run types:check && npm test"]
+
+  browser:
+    build: ./infra/e2e
+    init: true
+    user: "${AFR_UID:?}:${AFR_GID:?}"
+    shm_size: 1gb
+    environment:
+      AFR_URL: http://web
+      AFR_PASSWORD: "${AFR_PASSWORD:?}"
+      AFR_API_KEY: "${AFR_API_KEY:?}"
+      AFR_INBOX: /inbox
+      AFR_TESTING: "1"
+    volumes:
+      - ./tests/e2e:/tests/e2e:ro
+      - "${WATCH_DIR:?}:/inbox"
