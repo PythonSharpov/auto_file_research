@@ -292,3 +292,46 @@ func TestRoleChangeDuringOperation(t *testing.T) {
 		t.Fatal("stale authorization", err)
 	}
 }
+
+func TestReadinessRequiresLiveWorkerAndWatcher(t *testing.T) {
+	db, c := setup(t)
+	probe := func(want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c.ServeHTTP(w, httptest.NewRequest("GET", "/health/ready", nil))
+		if w.Code != want {
+			t.Fatalf("readiness %d, want %d", w.Code, want)
+		}
+	}
+	probe(503)
+	if _, err := db.Exec(t.Context(), `INSERT INTO heartbeats(service,detail) VALUES ('worker:1','{}'),('worker:2','{}'),('watcher','{"pending":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	probe(200)
+	status := c.login(t, "admin").call(t, 200, "GET", "/status", "")
+	if status["queue"].(map[string]any)["workers"] != float64(2) {
+		t.Fatal(status)
+	}
+	if _, err := db.Exec(t.Context(), `UPDATE heartbeats SET last_seen=now()-interval '2 minutes' WHERE service='watcher'`); err != nil {
+		t.Fatal(err)
+	}
+	probe(503)
+}
+
+func TestAdminKeyAndAccountPolicy(t *testing.T) {
+	db, c := setup(t)
+	admin := c.login(t, "admin")
+	token := admin.call(t, 201, "POST", "/keys", `{"label":"admin-test","days":1}`)["token"].(string)
+	auth := []string{"Authorization", "Bearer " + token}
+	other := c.call(t, 201, "POST", "/users", fmt.Sprintf(`{"login":"by-api","role":"editor","password":%q}`, password), auth...)
+	c.call(t, 200, "PATCH", "/users/"+other["id"].(string), `{"enabled":false}`, auth...)
+	c.call(t, 401, "POST", "/auth/login", fmt.Sprintf(`{"login":"by-api","password":%q}`, password))
+	c.call(t, 403, "POST", "/files", "", append(auth, "Origin", "https://example.invalid")...)
+	var rows int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action='disable_user' AND target=$1`, other["id"]).Scan(&rows); err != nil || rows != 1 {
+		t.Fatal(rows, err)
+	}
+	admin.call(t, 204, "POST", "/auth/password", fmt.Sprintf(`{"current_password":%q,"new_password":"changed-example-pass"}`, password))
+	c.call(t, 401, "GET", "/users", "", auth...)
+	admin.call(t, 401, "GET", "/auth/session", "")
+}
