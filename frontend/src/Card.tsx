@@ -1,0 +1,246 @@
+import { useCallback, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, Flag, RotateCw } from "lucide-react";
+import {
+  api,
+  messageOf,
+  requestKey,
+  type ArchiveFile,
+  type Run,
+  type RunPage,
+} from "./api";
+import {
+  CopyHash,
+  FileGlyph,
+  Loading,
+  Modal,
+  Notice,
+  Pagination,
+  Refresh,
+  RunStatus,
+} from "./common";
+import {
+  explain,
+  fieldName,
+  formatName,
+  pending,
+  sizeOf,
+  when,
+} from "./format";
+import { useCursor, useData } from "./useData";
+
+const parseLabels: Record<string, string> = {
+  ok: "Успешно",
+  invalid: "Ошибка заголовка",
+  incomplete: "Частичный",
+  empty: "Пустой файл",
+  unknown: "Формат неизвестен",
+};
+
+function Metadata({ file }: { file: ArchiveFile }) {
+  return (
+    <section className="panel metadata">
+      <h2>Сведения о файле</h2>
+      <dl className="pairs">
+        <dt>Формат</dt>
+        <dd>{formatName(file.format)}</dd>
+        <dt>MIME</dt>
+        <dd>{file.mime}</dd>
+        <dt>Размер</dt>
+        <dd>
+          {sizeOf(file.size)}{" "}
+          {file.size >= 1024 && "(" + file.size.toLocaleString("ru-RU") + " Б)"}
+        </dd>
+        <dt>Добавлен</dt>
+        <dd>{when(file.created_at)}</dd>
+      </dl>
+      <h3>Контрольные суммы</h3>
+      <dl>
+        <CopyHash name="SHA-256" value={file.sha256} />
+        <CopyHash name="SHA-1" value={file.sha1} />
+        <CopyHash name="MD5" value={file.md5} />
+      </dl>
+      <h3>Заголовок</h3>
+      {file.warning && <Notice warning>{explain(file.warning)}</Notice>}
+      <dl className="pairs">
+        <dt>Разбор</dt>
+        <dd>{parseLabels[file.parse_status] ?? file.parse_status}</dd>
+        {Object.entries(file.header).map(([field, value]) => (
+          <div key={field}>
+            <dt>{fieldName(field)}</dt>
+            <dd>{typeof value === "string" ? value : JSON.stringify(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Analysis({ run }: { run: Run }) {
+  return (
+    <li className="run">
+      <div className="row">
+        <strong>
+          {run.reason === "manual" ? "Повторный анализ" : "Первичный анализ"}
+        </strong>
+        <RunStatus run={run} />
+      </div>
+      <time dateTime={run.created_at}>{when(run.created_at)}</time>
+      <p>Начальный конвейер без действий</p>
+      <span className="version">
+        Версия <code>{run.version}</code>
+      </span>
+      {run.error_code && <Notice>{explain(run.error_code)}</Notice>}
+      {run.trace.length > 0 && (
+        <div className="trace">
+          <Flag />
+          Трасса{" "}
+          {run.trace.map((node, index) => (
+            <code key={index} title={node.node_id}>
+              {node.kind}
+            </code>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary>
+          Подробности запуска <ChevronDown />
+        </summary>
+        <dl className="pairs">
+          <dt>ID</dt>
+          <dd>
+            <code>{run.run_id}</code>
+          </dd>
+          <dt>Начало</dt>
+          <dd>{when(run.started_at)}</dd>
+          <dt>Окончание</dt>
+          <dd>{when(run.finished_at)}</dd>
+        </dl>
+      </details>
+    </li>
+  );
+}
+
+function shouldPoll({ file, runs }: { file: ArchiveFile; runs: RunPage }) {
+  return pending(file.latest_run) || runs.items.some(pending);
+}
+
+export function Card({ sha, csrf }: { sha: string; csrf: string }) {
+  const nav = useCursor();
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const [file, runs] = await Promise.all([
+        api.file(sha, signal),
+        api.runs(sha, nav.cursor, signal),
+      ]);
+      return { file, runs };
+    },
+    [sha, nav.cursor],
+  );
+  const { data, loading, paused, error, refresh } = useData(load, shouldPoll);
+  const key = useRef<string | null>(null);
+  const [dialog, setDialog] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [issue, setIssue] = useState("");
+
+  async function submit() {
+    if (submitting) return;
+    setSubmitting(true);
+    setIssue("");
+    key.current ??= requestKey();
+    try {
+      await api.reanalyze(sha, csrf, key.current);
+      key.current = null;
+      setDialog(false);
+      nav.reset();
+      refresh();
+    } catch (cause) {
+      setIssue(messageOf(cause));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="wrap">
+      <a className="back" href="#/">
+        <ArrowLeft />К архиву
+      </a>
+      {error && <Notice retry={refresh}>{error}</Notice>}
+      {loading && !data && <Loading />}
+      {data && (
+        <>
+          <div className="row card-head">
+            <div className="identity">
+              <FileGlyph format={data.file.format} />
+              <h1>
+                <bdi>{data.file.name}</bdi>
+              </h1>
+            </div>
+            <button
+              className="primary"
+              disabled={submitting || loading || pending(data.file.latest_run)}
+              onClick={() => setDialog(true)}
+            >
+              <RotateCw />
+              Повторить анализ
+            </button>
+          </div>
+          <div className="card-grid">
+            <Metadata file={data.file} />
+            <section className="panel history">
+              <div className="row">
+                <h2>История запусков</h2>
+                <Refresh busy={loading} onClick={refresh} />
+              </div>
+              {paused && (
+                <p className="subtle">
+                  Автообновление остановлено. Обновите историю вручную.
+                </p>
+              )}
+              {data.runs.items.length === 0 && <p>Запуски ещё не созданы.</p>}
+              <ul>
+                {data.runs.items.map((run) => (
+                  <Analysis key={run.run_id} run={run} />
+                ))}
+              </ul>
+              <Pagination nav={nav} next={data.runs.next_cursor} />
+            </section>
+          </div>
+          {dialog && (
+            <Modal
+              title="Повторить анализ?"
+              onClose={() => setDialog(false)}
+              busy={submitting}
+            >
+              <p>
+                Файл «<bdi>{data.file.name}</bdi>» снова попадёт в очередь.
+                Ранее полученные результаты сохранятся.
+              </p>
+              {issue && <Notice>{issue}</Notice>}
+              <div className="actions">
+                <button
+                  className="outline"
+                  onClick={() => setDialog(false)}
+                  disabled={submitting}
+                >
+                  Отмена
+                </button>
+                <button
+                  className="primary"
+                  onClick={submit}
+                  disabled={submitting}
+                >
+                  {submitting
+                    ? "Отправляем…"
+                    : issue
+                      ? "Повторить запрос"
+                      : "Запустить анализ"}
+                </button>
+              </div>
+            </Modal>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
