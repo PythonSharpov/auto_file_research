@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import "./library.css";
 import { LogOut, UserRound, UsersRound } from "lucide-react";
 import { ApiError, api, messageOf, type Session } from "./api";
+
 import { Archive } from "./Archive";
 import { Card } from "./Card";
 import { Brand, Loading, Notice } from "./common";
@@ -8,10 +10,12 @@ import { Health } from "./Health";
 import { Login } from "./Login";
 import { Profile, Users } from "./Accounts";
 
+const Library = lazy(() => import("./Library"));
 export function App() {
   const [session, setSession] = useState<Session | null>();
   const [issue, setIssue] = useState("");
   const [route, setRoute] = useState(location.hash);
+  const library = /^#\/(modules|rules|environments)$/.exec(route)?.[1];
   const sha = /^#\/files\/([a-f0-9]{64})$/.exec(route)?.[1];
   useEffect(() => {
     const controller = new AbortController();
@@ -30,7 +34,11 @@ export function App() {
       setIssue("Сеанс завершён. Войдите снова.");
       setSession(null);
     }
-    function navigate() {
+    function navigate(e: HashChangeEvent) {
+      if (!window.dispatchEvent(new Event("afr:leave", { cancelable: true }))) {
+        history.replaceState(null, "", e.oldURL);
+        return;
+      }
       setRoute(location.hash);
       window.scrollTo(0, 0);
     }
@@ -96,6 +104,8 @@ export function App() {
     location.hash = "/";
   }
   async function logout() {
+    if (!window.dispatchEvent(new Event("afr:leave", { cancelable: true })))
+      return;
     try {
       if (session) await api.logout(session.csrf_token);
     } catch (cause) {
@@ -155,12 +165,43 @@ export function App() {
           </button>
         </div>
       </header>
+      <nav className="library-nav" aria-label="Разделы">
+        <div className="wrap">
+          {Object.entries({
+            "/": "Архив",
+            "/modules": "Модули",
+            "/rules": "Правила",
+            "/environments": "Окружения",
+          }).map(([url, label]) => (
+            <a
+              key={url}
+              href={"#" + url}
+              aria-current={
+                (library ? "/" + library : "/") === url &&
+                !["#/users", "#/profile"].includes(route)
+                  ? "page"
+                  : undefined
+              }
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+      </nav>
       {issue && (
         <div className="wrap">
           <Notice retry={logout}>{issue}</Notice>
         </div>
       )}
-      {route === "#/profile" ? (
+      {library ? (
+        <Suspense fallback={<Loading />}>
+          <Library
+            key={library + session.user.role}
+            section={library}
+            session={session}
+          />
+        </Suspense>
+      ) : route === "#/profile" ? (
         <Profile session={session} onPasswordChanged={clearSession} />
       ) : route === "#/users" ? (
         admin ? (

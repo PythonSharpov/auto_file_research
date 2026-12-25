@@ -6,7 +6,7 @@ import time
 import zipfile
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 class Runtime:
@@ -66,8 +66,60 @@ def rt():
         assert lock["python"].startswith("3.13.") and "six==1.17.0" in lock["wheels"]
         api.env = build["id"]
         api.bare = runtime["id"]
+        api.engine = engine
         yield api
         client.dispose()
+
+
+def test_library_ui(rt):
+    browser = rt.engine.chromium.launch()
+    page = browser.new_page(base_url=os.environ["AFR_URL"], locale="ru-RU")
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto("/")
+    page.get_by_label("Логин", exact=True).fill("admin")
+    page.get_by_label("Пароль", exact=True).fill(os.environ["AFR_TEST_PASSWORD"])
+    button = lambda name: page.get_by_role("button", name=name, exact=True)
+    button("Войти").click()
+    page.get_by_role("link", name="Окружения", exact=True).click()
+    button("Python 3.13").click()
+    button("Установить Python 3.13").click()
+    result = page.locator(".library-output")
+    expect(result).to_contain_text("3.13.", timeout=90000)
+    button("Новая запись").click()
+    page.locator("input[type=file]").set_input_files({
+        "name": "requirements.txt", "mimeType": "text/plain", "buffer": b"packaging==25.0\r\n"
+    })
+    expect(page.get_by_label("Название", exact=True)).to_have_value("requirements")
+    button("Собрать окружение").click()
+    expect(result).to_contain_text("packaging==25.0", timeout=90000)
+    page.get_by_role("link", name="Модули", exact=True).click()
+    page.locator("input[type=file]").set_input_files({
+        "name": "first.py", "mimeType": "text/plain",
+        "buffer": b"def run(file_path, metadata, previous_results):\r\n    import packaging\r\n    return packaging.__version__\r\n"
+    })
+    page.get_by_label("Версия окружения").select_option(label="requirements · v1 · 3.12." +
+        rt.client.get("/api/v1/runtimes/" + rt.bare).json()["manifest"]["python"].split(".")[-1])
+    button("Сохранить черновик").click()
+    button("Проверить").click()
+    button("Опубликовать").click(timeout=30000)
+    expect(page.get_by_text("Опубликовано", exact=True)).to_be_visible()
+    page.get_by_label("Образец из архива").fill(rt.sha)
+    button("Запустить пробу").click()
+    expect(result).to_contain_text('"value": "25.0"', timeout=30000)
+    page.get_by_role("link", name="Правила", exact=True).click()
+    src = b"rule alpha {\r\n    condition: true\r\n}\r\n"
+    page.locator("input[type=file]").set_input_files({
+        "name": "alpha.yar", "mimeType": "text/plain", "buffer": src
+    })
+    with page.expect_response("**/api/v1/rules") as created:
+        button("Сохранить черновик").click()
+    rid = created.value.json()["id"]
+    assert rt.client.get("/api/v1/rules/" + rid).json()["source"].encode() == src
+    page.set_viewport_size({"width": 360, "height": 780})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    browser.close()
+    assert not errors
 
 
 def test_versions_context_and_isolation(rt):

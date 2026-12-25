@@ -79,7 +79,10 @@ export function requestKey() {
   ).join("");
 }
 
-async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(
+  url: string,
+  options: RequestInit = {},
+): Promise<T> {
   const timeout = AbortSignal.timeout(30000);
   const response = await fetch(root + url, {
     ...options,
