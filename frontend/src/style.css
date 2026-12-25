@@ -1013,3 +1013,255 @@ details[open] summary svg {
     animation: none !important;
   }
 }
+
+/* Accounts and identity */
+.login .password + label {
+  margin-top: 16px;
+}
+.account-link {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.account-link:hover,
+.account-link[aria-current] {
+  background: var(--light);
+  color: var(--blue);
+}
+.account-link span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 142px;
+}
+.account-title {
+  margin-bottom: 26px;
+}
+.account-title h1 {
+  margin-bottom: 0;
+}
+.profile-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr);
+  gap: 22px;
+}
+.profile-card {
+  overflow-wrap: anywhere;
+}
+.profile-card h2 {
+  margin-bottom: 6px;
+}
+.profile-card strong {
+  font-size: 14px;
+  color: var(--blue);
+}
+.profile-card p,
+.accounts > p {
+  margin: 12px 0 20px;
+  font-size: 14px;
+}
+.profile-icon {
+  display: grid;
+  place-items: center;
+  height: 50px;
+  width: 50px;
+  margin-bottom: 18px;
+  color: var(--blue);
+  background: var(--light);
+  border-radius: 15px;
+}
+.profile-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.accounts .empty {
+  padding: 42px 12px 22px;
+  margin-top: 24px;
+}
+.accounts ul {
+  margin-top: 18px;
+}
+.account-row,
+.key-row {
+  display: grid;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  grid-template-columns:
+    minmax(180px, 1.4fr) minmax(135px, 0.8fr) minmax(140px, 0.7fr)
+    136px;
+}
+.account-row:last-child,
+.key-row:last-child {
+  padding-bottom: 0;
+}
+.account-name {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.account-name strong {
+  font-size: 16px;
+}
+.account-name small,
+.account-form small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.key-row {
+  grid-template-columns: 1fr auto;
+}
+.account-form {
+  margin-top: 22px;
+}
+.account-form label {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+.account-form select,
+.account-form input:not([type="checkbox"]) {
+  background: white;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  border: 1px solid #bdc7da;
+  border-radius: 10px;
+  padding: 0 12px;
+}
+.account-form select:focus,
+.account-form input:focus {
+  outline: 0;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #e4e9ff;
+}
+.account-form label.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.account-form p {
+  font-size: 14px;
+}
+.token {
+  display: block;
+  padding: 14px;
+  user-select: all;
+  word-break: break-all;
+  background: var(--light);
+  border-radius: 10px;
+}
+.primary.danger {
+  background: var(--red);
+}
+.primary.danger:not(:disabled):hover {
+  background: #942239;
+}
+.file-panels {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.run,
+.run bdi {
+  overflow-wrap: anywhere;
+}
+.attribution {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.run .row {
+  flex-wrap: wrap;
+}
+@media (max-width: 1050px) {
+  header .wrap {
+    gap: 8px;
+  }
+  .product {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .file-panels,
+  .profile-grid {
+    gap: 14px;
+  }
+  .account-link span {
+    display: none;
+  }
+  .account-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .account-row .badge {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+}
+@media (max-width: 600px) {
+  .account-title {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .account-link,
+  .health,
+  .logout {
+    padding: 7px;
+    min-width: 34px;
+  }
+  .logout {
+    margin: 0;
+  }
+  header .wrap {
+    gap: 3px;
+  }
+  .health span {
+    display: none;
+  }
+  .account-row,
+  .key-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .account-row .account-name,
+  .key-row .account-name {
+    width: 100%;
+  }
+  .account-row .outline,
+  .account-row a {
+    width: 100%;
+    margin-top: 2px;
+  }
+  .accounts .primary,
+  .profile-card .outline,
+  .account-form .primary {
+    width: 100%;
+  }
+  .accounts h2 {
+    font-size: 17px;
+  }
+}

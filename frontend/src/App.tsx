@@ -1,20 +1,18 @@
 import { useEffect, useState } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut, UserRound, UsersRound } from "lucide-react";
 import { ApiError, api, messageOf, type Session } from "./api";
 import { Archive } from "./Archive";
 import { Card } from "./Card";
 import { Brand, Loading, Notice } from "./common";
 import { Health } from "./Health";
 import { Login } from "./Login";
-
-function currentFile() {
-  return /^#\/files\/([a-f0-9]{64})$/.exec(location.hash)?.[1];
-}
+import { Profile, Users } from "./Accounts";
 
 export function App() {
   const [session, setSession] = useState<Session | null>();
   const [issue, setIssue] = useState("");
-  const [sha, setSha] = useState(currentFile);
+  const [route, setRoute] = useState(location.hash);
+  const sha = /^#\/files\/([a-f0-9]{64})$/.exec(route)?.[1];
   useEffect(() => {
     const controller = new AbortController();
     api
@@ -33,7 +31,7 @@ export function App() {
       setSession(null);
     }
     function navigate() {
-      setSha(currentFile());
+      setRoute(location.hash);
       window.scrollTo(0, 0);
     }
     // Never open a dropped sample in the browser, including on the login and card pages.
@@ -52,6 +50,51 @@ export function App() {
       window.removeEventListener("hashchange", navigate);
     };
   }, []);
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+    let active = false;
+    async function checkSession() {
+      if (active || document.hidden) return;
+      active = true;
+      try {
+        const fresh = await api.session(controller.signal);
+        if (controller.signal.aborted) return;
+        if (
+          fresh.csrf_token !== session!.csrf_token ||
+          fresh.user.id !== session!.user.id
+        ) {
+          // A login in another tab must not make an old screen act for a new user.
+          location.reload();
+        } else if (fresh.user.role !== session!.user.role) setSession(fresh);
+      } catch (cause) {
+        if (
+          !controller.signal.aborted &&
+          cause instanceof ApiError &&
+          cause.status === 401
+        )
+          window.dispatchEvent(new Event("afr:expired"));
+      } finally {
+        active = false;
+      }
+    }
+    const timer = window.setInterval(checkSession, 30000);
+    window.addEventListener("afr:refresh-session", checkSession);
+    window.addEventListener("focus", checkSession);
+    document.addEventListener("visibilitychange", checkSession);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("afr:refresh-session", checkSession);
+      window.removeEventListener("focus", checkSession);
+      document.removeEventListener("visibilitychange", checkSession);
+    };
+  }, [session]);
+  function clearSession() {
+    setSession(null);
+    setIssue("");
+    location.hash = "/";
+  }
   async function logout() {
     try {
       if (session) await api.logout(session.csrf_token);
@@ -61,9 +104,7 @@ export function App() {
         return;
       }
     }
-    setSession(null);
-    setIssue("");
-    location.hash = "/";
+    clearSession();
   }
   if (session === undefined) return <Loading />;
   if (!session)
@@ -76,6 +117,9 @@ export function App() {
         }}
       />
     );
+  const intakeToken =
+    session.user.role === "viewer" ? undefined : session.csrf_token;
+  const admin = session.user.role === "admin";
   return (
     <>
       <header>
@@ -83,6 +127,28 @@ export function App() {
           <Brand />
           <span className="product">Auto File Research</span>
           <Health />
+          {admin && (
+            <a
+              className="account-link"
+              href="#/users"
+              aria-label="Пользователи"
+              title="Пользователи"
+              aria-current={route === "#/users" ? "page" : undefined}
+            >
+              <UsersRound />
+              <span>Пользователи</span>
+            </a>
+          )}
+          <a
+            className="account-link"
+            href="#/profile"
+            aria-label={"Профиль " + session.user.login}
+            title={"Профиль " + session.user.login}
+            aria-current={route === "#/profile" ? "page" : undefined}
+          >
+            <UserRound />
+            <span>{session.user.login}</span>
+          </a>
           <button className="plain logout" onClick={logout} aria-label="Выйти">
             <LogOut />
             <span>Выйти</span>
@@ -94,10 +160,21 @@ export function App() {
           <Notice retry={logout}>{issue}</Notice>
         </div>
       )}
-      {sha ? (
-        <Card sha={sha} key={sha} csrf={session.csrf_token} />
+      {route === "#/profile" ? (
+        <Profile session={session} onPasswordChanged={clearSession} />
+      ) : route === "#/users" ? (
+        admin ? (
+          <Users session={session} />
+        ) : (
+          <main className="wrap">
+            <Notice>Управление пользователями доступно администратору.</Notice>
+            <a href="#/">К архиву</a>
+          </main>
+        )
+      ) : sha ? (
+        <Card sha={sha} key={sha} csrf={intakeToken} />
       ) : (
-        <Archive csrf={session.csrf_token} />
+        <Archive csrf={intakeToken} />
       )}
     </>
   );

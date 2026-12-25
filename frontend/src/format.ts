@@ -21,6 +21,12 @@ export function when(value: string | null | undefined) {
   return value ? date.format(new Date(value)) : "—";
 }
 
+export function actorName(login: string) {
+  if (login === "legacy_unknown") return "До перехода на учётные записи";
+  if (login === "watcher") return "Наблюдатель папки";
+  return login;
+}
+
 export const statusLabel: Record<Run["status"], string> = {
   queued: "В очереди",
   running: "В работе",

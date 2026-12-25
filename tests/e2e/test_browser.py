@@ -32,12 +32,32 @@ def page(browser):
     tab = context.new_page()
     tab.on("pageerror", lambda exc: errors.append(str(exc)))
     tab.goto("/")
-    tab.get_by_label("Пароль оператора").fill(os.environ["AFR_PASSWORD"])
-    tab.get_by_role("button", name="Войти").click()
-    expect(tab.get_by_role("heading", name="Архив файлов")).to_be_visible(timeout=15000)
+    login(tab, "admin", os.environ["AFR_TEST_PASSWORD"])
     yield tab
     context.close()
     assert not errors
+
+
+def login(page: Page, username: str, password: str):
+    page.get_by_label("Логин", exact=True).fill(username)
+    page.get_by_label("Пароль", exact=True).fill(password)
+    page.get_by_role("button", name="Войти").click()
+    expect(page.get_by_role("heading", name="Архив файлов")).to_be_visible(
+        timeout=15000
+    )
+
+
+def headers(page: Page):
+    csrf = page.request.get("/api/v1/auth/session").json()["csrf_token"]
+    return {"Origin": os.environ["AFR_URL"].rstrip("/"), "X-CSRF-Token": csrf}
+
+
+def issue_key(page: Page):
+    response = page.request.post(
+        "/api/v1/keys", data={"label": uuid4().hex, "days": 1}, headers=headers(page)
+    )
+    assert response.status == 201
+    return response.json()["token"]
 
 
 def sample(name: str, data: bytes):
@@ -86,6 +106,9 @@ def test_i02_i03_i10_single_upload_history_and_logout(page: Page):
         expect(page.get_by_text(digest.hexdigest(), exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Копировать " + title)).to_be_enabled()
     expect(page.get_by_text("Начальный конвейер без действий")).to_be_visible()
+    expect(page.get_by_text("Инициатор · admin")).to_be_visible()
+    history = page.get_by_role("region", name="История поступлений")
+    expect(history.get_by_text("admin · Браузер")).to_be_visible()
     expect(page.get_by_text("End", exact=True)).to_be_visible(timeout=20000)
     expect(page.get_by_text("Завершён", exact=True)).to_be_visible()
     page.get_by_text("Подробности запуска").click()
@@ -99,9 +122,14 @@ def test_i02_i03_i10_single_upload_history_and_logout(page: Page):
     responsive(page)
     page.get_by_role("button", name="Статус сервисов").click()
     expect(page.get_by_role("heading", name="Отслеживаемая папка")).to_be_visible()
+    expect(page.get_by_role("heading", name="Очередь обработки")).to_be_visible()
+    expect(
+        page.get_by_text("Обработчики", exact=True).locator("+ dd")
+    ).not_to_have_text("0")
     page.keyboard.press("Escape")
     page.get_by_role("button", name="Выйти").click()
-    expect(page.get_by_label("Пароль оператора")).to_be_visible()
+    expect(page.get_by_label("Логин", exact=True)).to_be_visible()
+    expect(page.get_by_text(name)).to_have_count(0)
     assert page.request.get("/api/v1/files").status == 401
 
 
@@ -173,8 +201,8 @@ def test_i04_same_bytes_over_all_channels(page: Page):
     staged = path.with_suffix(".part")
     staged.write_bytes(data)
     start = threading.Event()
-    status = "/api/v1/status"
-    baseline = page.request.get(status).json()["watcher"]["last_seen"]
+    token = issue_key(page)
+    uploads = f"/api/v1/files/{digest}/uploads"
 
     def rest_and_watcher():
         boundary = uuid4().hex
@@ -191,7 +219,7 @@ def test_i04_same_bytes_over_all_channels(page: Page):
             data=body,
             headers={
                 "Content-Type": "multipart/form-data; boundary=" + boundary,
-                "Authorization": "Bearer " + os.environ["AFR_API_KEY"],
+                "Authorization": "Bearer " + token,
             },
         )
         assert start.wait(15)
@@ -217,15 +245,156 @@ def test_i04_same_bytes_over_all_channels(page: Page):
     assert sum(row["status"] == "new" for row in (web, rest)) <= 1
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
-        watch = page.request.get(status).json()["watcher"]
-        if watch["last_seen"] != baseline and watch["detail"].get("accepted", 0) > 0:
+        rows = page.request.get(uploads).json()["items"]
+        if len(rows) == 3:
             break
         time.sleep(0.15)
     else:
         pytest.fail("The watcher did not acknowledge the staged file")
+    assert {(item["actor_login"], item["channel"]) for item in rows} == {
+        ("admin", "rest"),
+        ("admin", "web"),
+        ("watcher", "watcher"),
+    }
+    assert all(item["created_at"] for item in rows)
+    assert sum(item["status"] == "new" for item in rows) == 1
     runs = page.request.get(f"/api/v1/files/{digest}/runs").json()
     assert [(r["run_id"], r["reason"]) for r in runs["items"]] == [
         (web["run_id"], "auto")
     ]
     page.get_by_role("button", name="Обновить").click()
     expect(page.get_by_role("link", name=name)).to_have_count(1)
+
+
+def test_g06_g11_g16_access_roles_and_upload_attribution(page: Page, browser):
+    data = uuid4().bytes
+    digest = hashlib.sha256(data).hexdigest()
+    page.locator("input[type=file]").set_input_files(sample("первый.bin", data))
+    expect(page.get_by_role("link", name="Открыть")).to_be_visible()
+    page.get_by_role("link", name="Пользователи").click()
+    page.set_viewport_size({"width": 375, "height": 800})
+    page.get_by_role("button", name="Добавить пользователя").click()
+    dialog = page.get_by_role("dialog")
+    username, password = "viewer-" + uuid4().hex, uuid4().hex
+    dialog.get_by_label("Логин").fill(username)
+    dialog.get_by_label("Новый пароль").fill(password)
+    dialog.get_by_role("combobox").select_option("viewer")
+    dialog.get_by_role("button", name="Создать пользователя").click()
+    row = page.get_by_role("listitem").filter(has_text=username)
+    expect(row.get_by_text("Наблюдатель")).to_be_visible()
+    responsive(page)
+    other = browser.new_context(base_url=os.environ["AFR_URL"], locale="ru-RU")
+    try:
+        viewer = other.new_page()
+        viewer.goto("/")
+        login(viewer, username, password)
+        expect(
+            viewer.get_by_text("У вас доступ только для чтения", exact=False)
+        ).to_be_visible()
+        expect(viewer.get_by_role("link", name="Пользователи")).to_have_count(0)
+        expect(viewer.locator("input[type=file]")).to_have_count(0)
+        assert viewer.request.get("/api/v1/users").status == 403
+        viewer.locator(f'a[href="#/files/{digest}"]').click()
+        expect(viewer.get_by_text("End", exact=True)).to_be_visible(timeout=20000)
+        expect(viewer.get_by_role("button", name="Повторить анализ")).to_have_count(0)
+        auth = {**headers(viewer), "Idempotency-Key": uuid4().hex}
+        assert (
+            viewer.request.post(
+                f"/api/v1/files/{digest}/reanalyze", headers=auth
+            ).status
+            == 403
+        )
+
+        for role, expected in (("editor", "Редактор"), ("analyst", "Аналитик")):
+            row.get_by_role("button").click()
+            dialog.get_by_role("combobox").select_option(role)
+            dialog.get_by_role("button", name="Сохранить").click()
+            expect(row.get_by_text(expected)).to_be_visible()
+            assert (
+                viewer.request.get("/api/v1/auth/session").json()["user"]["role"]
+                == role
+            )
+
+        viewer.goto("/")
+        viewer.locator("input[type=file]").set_input_files(sample("второй.bin", data))
+        expect(viewer.get_by_text("Дубликат", exact=True)).to_be_visible()
+        viewer.get_by_role("link", name="Открыть").click()
+        uploads = viewer.get_by_role("region", name="История поступлений")
+        expect(uploads.get_by_role("listitem")).to_have_count(2)
+        expect(uploads.get_by_text(username + " · Браузер")).to_be_visible()
+        expect(uploads.get_by_text("admin · Браузер")).to_be_visible()
+        expect(viewer.get_by_text("End", exact=True)).to_have_count(1)
+        viewer.get_by_role("button", name="Повторить анализ").click()
+        viewer.get_by_role("button", name="Запустить анализ").click()
+        expect(viewer.get_by_text("End", exact=True)).to_have_count(2, timeout=20000)
+        expect(viewer.get_by_text("Инициатор · " + username)).to_be_visible()
+        key = issue_key(viewer)
+
+        row.get_by_role("button").click()
+        dialog.get_by_label("Разрешить вход").uncheck()
+        dialog.get_by_role("button", name="Сохранить").click()
+        expect(row.get_by_text("Заблокирована")).to_be_visible()
+        assert viewer.request.get("/api/v1/auth/session").status == 401
+        assert (
+            viewer.request.get(
+                "/api/v1/files", headers={"Authorization": "Bearer " + key}
+            ).status
+            == 401
+        )
+        viewer.reload()
+        expect(viewer.get_by_label("Логин", exact=True)).to_be_visible()
+    finally:
+        other.close()
+
+
+def test_g12_profile_key_lifecycle_and_password_rotation(page: Page):
+    username, password, new_password = (
+        "analyst-" + uuid4().hex,
+        uuid4().hex,
+        uuid4().hex,
+    )
+    assert (
+        page.request.post(
+            "/api/v1/users",
+            headers=headers(page),
+            data={"login": username, "password": password, "role": "analyst"},
+        ).status
+        == 201
+    )
+    page.get_by_role("button", name="Выйти").click()
+    login(page, username, password)
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.get_by_role("link", name="Профиль " + username).click()
+    page.get_by_role("button", name="Создать ключ").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Название ключа").fill("Тест REST")
+    dialog.get_by_label("Срок действия").fill("7")
+    dialog.get_by_role("button", name="Выпустить ключ").click()
+    token = dialog.locator("code").inner_text()
+    assert token
+    bearer = {"Authorization": "Bearer " + token}
+    assert page.request.get("/api/v1/files", headers=bearer).status == 200
+    dialog.get_by_role("button", name="Готово").click()
+    expect(page.locator("code.token")).to_have_count(0)
+    page.reload()
+    expect(page.get_by_text("Тест REST")).to_be_visible()
+    assert token not in page.request.get("/api/v1/keys").text()
+    responsive(page)
+    page.get_by_role("button", name="Отозвать", exact=True).click()
+    dialog.get_by_role("button", name="Отозвать ключ").click()
+    expect(page.get_by_text("Отозван", exact=True)).to_be_visible()
+    assert page.request.get("/api/v1/files", headers=bearer).status == 401
+    before = issue_key(page)
+    page.get_by_role("button", name="Сменить пароль").click()
+    dialog.get_by_label("Текущий пароль").fill(password)
+    dialog.get_by_label("Новый пароль").fill(new_password)
+    dialog.get_by_role("button", name="Изменить пароль").click()
+    expect(page.get_by_label("Логин", exact=True)).to_be_visible()
+    assert page.request.get("/api/v1/auth/session").status == 401
+    assert (
+        page.request.get(
+            "/api/v1/files", headers={"Authorization": "Bearer " + before}
+        ).status
+        == 401
+    )
+    login(page, username, new_password)

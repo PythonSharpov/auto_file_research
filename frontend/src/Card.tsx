@@ -7,6 +7,7 @@ import {
   type ArchiveFile,
   type Run,
   type RunPage,
+  type UploadItem,
 } from "./api";
 import {
   CopyHash,
@@ -20,6 +21,7 @@ import {
 } from "./common";
 import {
   explain,
+  actorName,
   fieldName,
   formatName,
   pending,
@@ -85,6 +87,9 @@ function Analysis({ run }: { run: Run }) {
         <RunStatus run={run} />
       </div>
       <time dateTime={run.created_at}>{when(run.created_at)}</time>
+      <span className="version" title={run.requested_by}>
+        Инициатор · <bdi>{actorName(run.requested_by_login)}</bdi>
+      </span>
       <p>Начальный конвейер без действий</p>
       <span className="version">
         Версия <code>{run.version}</code>
@@ -124,7 +129,63 @@ function shouldPoll({ file, runs }: { file: ArchiveFile; runs: RunPage }) {
   return pending(file.latest_run) || runs.items.some(pending);
 }
 
-export function Card({ sha, csrf }: { sha: string; csrf: string }) {
+const channels: Record<UploadItem["channel"], string> = {
+  web: "Браузер",
+  rest: "REST API",
+  watcher: "Папка",
+};
+
+function Uploads({ sha }: { sha: string }) {
+  const nav = useCursor();
+  const load = useCallback(
+    (signal: AbortSignal) => api.uploads(sha, nav.cursor, signal),
+    [sha, nav.cursor],
+  );
+  const { data, loading, error, refresh } = useData(load);
+  return (
+    <section className="panel history" aria-label="История поступлений">
+      <div className="row">
+        <h2>История поступлений</h2>
+        <Refresh onClick={refresh} busy={loading} />
+      </div>
+      {error && <Notice retry={refresh}>{error}</Notice>}
+      {loading && !data && <Loading />}
+      {data && (
+        <>
+          {!data.items.length && (
+            <p className="subtle">Нет записей о поступлении файла.</p>
+          )}
+          <ul>
+            {data.items.map((row) => (
+              <li className="run" key={row.batch_id + ":" + row.position}>
+                <div className="row">
+                  <strong>
+                    <bdi>{row.name}</bdi>
+                  </strong>
+                  {row.status === "new" ? (
+                    <span className="badge succeeded">Новый</span>
+                  ) : (
+                    <span className="badge running">Дубликат</span>
+                  )}
+                </div>
+                <time dateTime={row.created_at} title={row.created_at}>
+                  {when(row.created_at)}
+                </time>
+                <div className="attribution">
+                  <bdi title={row.actor_id}>{actorName(row.actor_login)}</bdi> ·{" "}
+                  {channels[row.channel] ?? row.channel}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Pagination nav={nav} next={data.next_cursor} />
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Card({ sha, csrf }: { sha: string; csrf?: string }) {
   const nav = useCursor();
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -143,7 +204,7 @@ export function Card({ sha, csrf }: { sha: string; csrf: string }) {
   const [issue, setIssue] = useState("");
 
   async function submit() {
-    if (submitting) return;
+    if (submitting || !csrf) return;
     setSubmitting(true);
     setIssue("");
     key.current ??= requestKey();
@@ -176,17 +237,24 @@ export function Card({ sha, csrf }: { sha: string; csrf: string }) {
                 <bdi>{data.file.name}</bdi>
               </h1>
             </div>
-            <button
-              className="primary"
-              disabled={submitting || loading || pending(data.file.latest_run)}
-              onClick={() => setDialog(true)}
-            >
-              <RotateCw />
-              Повторить анализ
-            </button>
+            {csrf && (
+              <button
+                className="primary"
+                disabled={
+                  submitting || loading || pending(data.file.latest_run)
+                }
+                onClick={() => setDialog(true)}
+              >
+                <RotateCw />
+                Повторить анализ
+              </button>
+            )}
           </div>
           <div className="card-grid">
-            <Metadata file={data.file} />
+            <div className="file-panels">
+              <Metadata file={data.file} />
+              <Uploads sha={sha} />
+            </div>
             <section className="panel history">
               <div className="row">
                 <h2>История запусков</h2>
@@ -206,7 +274,7 @@ export function Card({ sha, csrf }: { sha: string; csrf: string }) {
               <Pagination nav={nav} next={data.runs.next_cursor} />
             </section>
           </div>
-          {dialog && (
+          {dialog && csrf && (
             <Modal
               title="Повторить анализ?"
               onClose={() => setDialog(false)}
