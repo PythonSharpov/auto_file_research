@@ -17,7 +17,7 @@ done
 
 fail() { printf 'afr: %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'Usage: ./afr doctor|setup|up|down|reconcile|check|test {ingest|e2e|all}'
+    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|check|verify|test {ingest|e2e|all}'
     printf '%s\n' 'Stage 01: the sandbox runner is not available yet.'
 }
 
@@ -79,7 +79,7 @@ read_local_config() {
             COMPOSE_PROJECT_NAME) project=$value ;;
             WATCH_DIR) inbox=$value ;;
             AFR_PORT) port=$value ;;
-            AFR_PASSWORD|AFR_SESSION_SECRET|AFR_API_KEY|AFR_DB_*_PASSWORD)
+            AFR_DB_*_PASSWORD)
                 [[ "$value" =~ ^[a-zA-Z0-9_-]{16,}$ ]] ||
                     fail "Invalid $key. Use openssl rand -hex 32. See docs/operations.md."
                 ;;
@@ -145,10 +145,13 @@ prepare() {
     check_inbox
     mkdir -p -- "$inbox"
     stack build api web
+    # Keep old workers away from the schema while upgrading.
+    stack stop web watcher worker api
     prepare_database
 }
 
 start_services() {
+    stack run --rm --no-deps -T api admin-check
     # api readiness depends on heartbeats from BOTH background processes.
     if ! stack up -d --wait --wait-timeout 150 worker watcher api web; then
         stack ps -a
@@ -188,32 +191,30 @@ suite() (
     port=0
     mkdir -- "$inbox"
     generate_config > "$config"
+    export AFR_TEST_PASSWORD
+    AFR_TEST_PASSWORD=$(openssl rand -hex 24)
     export AFR_TEST_ORIGIN=',http://127.0.0.1'
     extra=(-f "$root/infra/compose.test.yaml")
     printf '\n=== %s | isolated project %s ===\n' "$kind" "$project"
     stack config --quiet
     started=yes
     case "$kind" in
-        check) stack build api web-check ;;
-        ingest) stack build api ;;
+        check) stack build api go-check web-check ;;
+        ingest) stack build api go-check ;;
         e2e) stack build api web browser ;;
     esac
     prepare_database
     case "$kind" in
         check)
-            stack run --rm --no-deps -T -v "$root/docs:/docs:ro" api sh -ec '
-                python -m ruff check .
-                python -m ruff format --check .
-                python -m afr.openapi --check
-            '
-            stack run --rm --no-deps -T migrate alembic check
+            stack run --rm --no-deps -T migrate
+            stack run --rm --no-deps -T go-check
             stack run --rm --no-deps -T web-check
             ;;
         ingest)
-            stack run --rm --no-deps -T -e AFR_TESTING=1 api \
-                python -m pytest -ra -p no:cacheprovider tests
+            stack run --rm --no-deps -T go-check go test -count=1 -race -v ./...
             ;;
         e2e)
+            printf '%s\n' "$AFR_TEST_PASSWORD" | stack run --rm --no-deps -T api admin-create
             start_services
             stack run --rm --no-deps -T browser
             ;;
@@ -230,7 +231,8 @@ case "${1:-}" in
             *) fail 'Unavailable suite. Stage 01 supports ingest, e2e and all.' ;;
         esac
         ;;
-    doctor|setup|up|down|reconcile|check) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
+    admin) [[ $# == 2 && ( "$2" == create || "$2" == recover ) ]] || fail 'Use admin create or admin recover.' ;;
+    doctor|setup|up|down|reconcile|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
     *) usage >&2; exit 2 ;;
 esac
 prerequisites
@@ -240,7 +242,23 @@ case "$1" in
         if [[ ! -e "$config" ]]; then create_local_config; fi
         read_local_config
         prepare
-        echo 'Ready. Run ./afr up and sign in with AFR_PASSWORD from your private .env.'
+        echo 'Ready. First installation or upgrade from Python: ./afr admin create, then ./afr up.'
+        ;;
+    admin)
+        read_local_config
+        stack up -d --wait --wait-timeout 120 db
+        if [[ -t 0 ]]; then
+            read -rs -p 'New password for admin (12..256 characters): ' pass
+            printf '\n'
+            read -rs -p 'Repeat password: ' confirm
+            printf '\n'
+            [[ "$pass" == "$confirm" ]] || fail 'Passwords do not match.'
+        else
+            IFS= read -r pass || fail 'Read one line from stdin.'
+        fi
+        printf '%s\n' "$pass" | stack run --rm --no-deps -T api "admin-$2"
+        unset pass confirm
+        echo 'Administrator account ready.'
         ;;
     up)
         read_local_config
@@ -251,9 +269,10 @@ case "$1" in
     down) read_local_config; stack down ;;
     reconcile)
         read_local_config
-        stack run --rm --no-deps -T worker python -m afr.reconcile
+        stack run --rm --no-deps -T worker reconcile
         ;;
     check) suite check ;;
+    verify) suite check; suite ingest; suite e2e ;;
     test)
         if [[ "$2" == all ]]; then
             echo 'Implemented suites: ingest, e2e'

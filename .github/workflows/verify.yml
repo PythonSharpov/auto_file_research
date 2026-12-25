@@ -34,28 +34,31 @@ jobs:
           test "$before" = "$(sha256sum .env)"
           test -d "$RUNNER_TEMP/afr inbox"
           test "$(stat -c %a .env)" = 600
+          pass=$(openssl rand -hex 24)
+          printf '%s\n' "$pass" | ./afr admin create
+          if printf '%s\n' "$pass" | ./afr admin create; then exit 1; fi
           ./afr up
+          api=http://127.0.0.1:8080/api/v1
+          origin='Origin: http://127.0.0.1:8080'
+          cookies="$RUNNER_TEMP/cookies"
+          csrf=$(printf '{"login":"admin","password":"%s"}' "$pass" |
+            curl -fsS -c "$cookies" -H "$origin" -H 'Content-Type: application/json' --data-binary @- "$api/auth/login" | jq -er .csrf_token)
+          key=$(curl -fsS -b "$cookies" -H "$origin" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+            -d '{"label":"ci","days":1}' "$api/keys" | jq -er .token)
+          echo "::add-mask::$key"
+          printf '%s' "$key" > "$RUNNER_TEMP/ci-key"
           ./afr doctor
           curl -fsS http://127.0.0.1:8080/health/live >/dev/null
           curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
           curl -fsS http://127.0.0.1:8080/ | grep -q '<html'
 
-      - name: Check migrations, lint, formatting, OpenAPI, client build and Vitest
-        run: ./afr check
-
-      - name: Ingestion suite on PostgreSQL
-        run: ./afr test ingest
-
-      - name: Browser suite on the full stack
-        run: ./afr test e2e
-
-      - name: Repeat all suites with fresh test projects
-        run: ./afr test all
+      - name: Check Go, migrations, frontend, concurrency and end-to-end workflows
+        run: ./afr verify
 
       - name: Verify the original stack, watch directory and restart
         run: |
           api=http://127.0.0.1:8080/api/v1
-          key=$(sed -n 's/^AFR_API_KEY=//p' .env)
+          key=$(cat "$RUNNER_TEMP/ci-key")
           auth="Authorization: Bearer $key"
           curl -fsS -H "$auth" "$api/files" | jq -e '.items | length == 0'
           file="$RUNNER_TEMP/afr inbox/ci.txt"
