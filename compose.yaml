@@ -15,7 +15,8 @@ x-application: &application
     db:
       condition: service_healthy
   environment: &runtime
-    DATABASE_URL: "postgresql+psycopg://afr_app:${AFR_DB_APP_PASSWORD:?run ./afr setup}@db:5432/afr"
+    DATABASE_URL: "postgresql://afr_app:${AFR_DB_APP_PASSWORD:?run ./afr setup}@db:5432/afr?sslmode=disable"
+    AFR_WORKERS: "${AFR_WORKERS:-4}"
     AFR_STORE: /data
     AFR_INBOX: /inbox
     AFR_WATCH_MODE: "${AFR_WATCH_MODE:-stable}"
@@ -43,6 +44,8 @@ services:
 
   storage-init:
     <<: *backend
+    image: postgres:16.16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+    entrypoint: []
     profiles: [maintenance]
     user: "0:0"
     cap_add: [CHOWN]
@@ -66,35 +69,35 @@ services:
     <<: *backend
     profiles: [maintenance]
     environment:
-      DATABASE_URL: "postgresql+psycopg://afr_owner:${AFR_DB_OWNER_PASSWORD:?run ./afr setup}@db:5432/afr"
-    command: ["alembic", "upgrade", "head"]
+      DATABASE_URL: "postgresql://afr_owner:${AFR_DB_OWNER_PASSWORD:?run ./afr setup}@db:5432/afr?sslmode=disable"
+    command: ["migrate"]
 
   api:
     <<: *application
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       <<: *runtime
-      AFR_PASSWORD: "${AFR_PASSWORD:?run ./afr setup}"
-      AFR_API_KEY: "${AFR_API_KEY:?run ./afr setup}"
-      AFR_SESSION_SECRET: "${AFR_SESSION_SECRET:?run ./afr setup}"
       AFR_ORIGINS: "http://127.0.0.1:${AFR_PORT:-8080},http://localhost:${AFR_PORT:-8080}${AFR_TEST_ORIGIN:-}"
     volumes:
       - originals:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      test: ["CMD", "/app/afr", "health"]
       interval: 3s
       timeout: 6s
       retries: 30
 
   worker:
     <<: *application
-    command: ["python", "-m", "afr.worker"]
+    command: ["worker"]
+    stop_grace_period: 25s
     volumes:
       - originals:/data:ro
 
   watcher:
     <<: *application
-    command: ["python", "-m", "afr.watcher"]
+    command: ["watcher"]
     volumes:
       - originals:/data
       - type: bind

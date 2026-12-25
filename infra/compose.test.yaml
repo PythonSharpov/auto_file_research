@@ -1,4 +1,14 @@
 services:
+  go-check:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: build
+    environment:
+      AFR_TEST_DATABASE_URL: "postgresql://postgres:${AFR_DB_ADMIN_PASSWORD:?}@db:5432/afr?sslmode=disable"
+      AFR_OPENAPI: /app/openapi.json
+    command: ["sh", "-ec", "test -z \"$$(gofmt -l cmd internal)\" && go mod tidy -diff && go vet ./... && go test -run TestOpenAPI ./internal/server"]
+
   web-check:
     build:
       context: ./frontend
@@ -9,16 +19,13 @@ services:
 
   browser:
     build: ./infra/e2e
-    # Keep Chromium on the same loopback origin as the UI. The test project
-    # owns this network namespace and its own nginx and API instances.
     network_mode: service:web
     init: true
     user: "${AFR_UID:?}:${AFR_GID:?}"
     shm_size: 1gb
     environment:
       AFR_URL: http://127.0.0.1
-      AFR_PASSWORD: "${AFR_PASSWORD:?}"
-      AFR_API_KEY: "${AFR_API_KEY:?}"
+      AFR_TEST_PASSWORD: "${AFR_TEST_PASSWORD:?}"
       AFR_INBOX: /inbox
       AFR_TESTING: "1"
     volumes:

@@ -21,7 +21,7 @@ function hasPending(page: FilePage) {
   return page.items.some((file) => pending(file.latest_run));
 }
 
-export function Archive({ csrf }: { csrf: string }) {
+export function Archive({ csrf }: { csrf?: string }) {
   const nav = useCursor();
   const load = useCallback(
     (signal: AbortSignal) => api.files(nav.cursor, signal),
@@ -31,13 +31,20 @@ export function Archive({ csrf }: { csrf: string }) {
   return (
     <main className="wrap">
       <h1>Архив файлов</h1>
-      <Upload
-        csrf={csrf}
-        onSuccess={() => {
-          nav.reset();
-          refresh();
-        }}
-      />
+      {csrf ? (
+        <Upload
+          csrf={csrf}
+          onSuccess={() => {
+            nav.reset();
+            refresh();
+          }}
+        />
+      ) : (
+        <p className="subtle">
+          У вас доступ только для чтения. Загрузка файлов и повторный анализ
+          доступны аналитикам.
+        </p>
+      )}
       <section aria-label="Сохранённые файлы" className="panel archive">
         <div className="row">
           <h2>Сохранённые файлы</h2>
@@ -55,7 +62,11 @@ export function Archive({ csrf }: { csrf: string }) {
           <div className="empty">
             <ArchiveIcon />
             <strong>В архиве пока пусто</strong>
-            <p>Загрузите первый файл или добавьте его в отслеживаемую папку.</p>
+            {csrf && (
+              <p>
+                Загрузите первый файл или добавьте его в отслеживаемую папку.
+              </p>
+            )}
           </div>
         )}
         {data && data.items.length > 0 && (

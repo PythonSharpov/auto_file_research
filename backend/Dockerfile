@@ -1,14 +1,15 @@
-FROM python:3.12.16-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
+WORKDIR /src
+ENV GOTOOLCHAIN=local
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download && go mod verify
+COPY backend/internal ./internal
+COPY backend/cmd ./cmd
+COPY docs/contracts/openapi.json /app/openapi.json
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /app/afr ./cmd/afr
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    RUFF_CACHE_DIR=/tmp/ruff \
-    HOME=/tmp
-WORKDIR /app
-COPY requirements.txt .
-RUN python -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: -r requirements.txt \
-    && python -m pip check
-COPY . .
+FROM scratch AS runtime
+COPY --from=build /app /app
 USER 10001:10001
-EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "afr.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+ENTRYPOINT ["/app/afr"]
+CMD ["api"]

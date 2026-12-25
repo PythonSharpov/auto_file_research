@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, requestKey } from "./api";
-import { sizeOf, explain, fieldName, formatName, when } from "./format";
+import {
+  actorName,
+  sizeOf,
+  explain,
+  fieldName,
+  formatName,
+  when,
+} from "./format";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,6 +70,63 @@ describe("request contract", () => {
     );
     await expect(api.logout("value")).resolves.toBeUndefined();
   });
+  it("authenticates with a named account without credentials in the URL", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ csrf_token: "csrf", user: { login: "viewer" } }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    await api.login("viewer", "example-password");
+    const [url, options] = fetch.mock.calls[0]!;
+    expect(url).toBe("/api/v1/auth/login");
+    expect(options.cache).toBe("no-store");
+    expect(JSON.parse(options.body)).toEqual({
+      login: "viewer",
+      password: "example-password",
+    });
+  });
+  it("includes the session CSRF header for every account change", async () => {
+    const fetch = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(Response.json({})));
+    vi.stubGlobal("fetch", fetch);
+    await api.createUser("csrf", {
+      login: "user",
+      password: "example-password",
+      role: "viewer",
+    });
+    await api.updateUser("csrf", "user-id", { enabled: false });
+    await api.changePassword("csrf", {
+      current_password: "demo-current",
+      new_password: "demo-new-password",
+    });
+    await api.createKey("csrf", { label: "example", days: 30 });
+    await api.revokeKey("csrf", "key-id");
+    expect(
+      fetch.mock.calls.map(([url, options]) => [url, options.method]),
+    ).toEqual([
+      ["/api/v1/users", "POST"],
+      ["/api/v1/users/user-id", "PATCH"],
+      ["/api/v1/auth/password", "POST"],
+      ["/api/v1/keys", "POST"],
+      ["/api/v1/keys/key-id", "DELETE"],
+    ]);
+    for (const [, options] of fetch.mock.calls) {
+      expect(options.headers["X-CSRF-Token"]).toBe("csrf");
+      expect(options.headers.Authorization).toBeUndefined();
+    }
+  });
+  it("pages upload events independently of runs", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(Response.json({ items: [], next_cursor: null }));
+    vi.stubGlobal("fetch", fetch);
+    await api.uploads("file", "a+b", new AbortController().signal);
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      "/api/v1/files/file/uploads?limit=25&cursor=a%2Bb",
+    );
+  });
   it("explains whole-request rejection even without JSON", () => {
     expect(new ApiError(413).message).toContain("размер");
     expect(explain("file_too_large")).toContain("лимит");
@@ -70,6 +134,11 @@ describe("request contract", () => {
 });
 
 describe("file presentation", () => {
+  it("does not attribute old records to the current account", () => {
+    expect(actorName("legacy_unknown")).toBe("До перехода на учётные записи");
+    expect(actorName("watcher")).toBe("Наблюдатель папки");
+    expect(actorName("reviewer")).toBe("reviewer");
+  });
   it("keeps empty and unknown samples distinct", () => {
     expect(formatName("EMPTY")).toBe("Пустой");
     expect(formatName("UNKNOWN")).toBe("Неизвестный");

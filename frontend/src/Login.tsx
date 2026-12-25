@@ -1,5 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LoaderCircle,
+  UserRound,
+} from "lucide-react";
 import { ApiError, api, messageOf, type Session } from "./api";
 import { Brand, Notice } from "./common";
 
@@ -10,21 +17,22 @@ export function Login({
   onLogin: (session: Session) => void;
   initialError: string;
 }) {
+  const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !password) return;
+    if (busy || !login.trim() || !password) return;
     setBusy(true);
     setError("");
     try {
-      onLogin(await api.login(password));
+      onLogin(await api.login(login.trim(), password));
     } catch (cause) {
       setError(
         cause instanceof ApiError && cause.status === 401
-          ? "Неверный пароль. Проверьте раскладку и попробуйте ещё раз."
+          ? "Неверный логин или пароль. Проверьте раскладку и попробуйте ещё раз."
           : messageOf(cause),
       );
       setBusy(false);
@@ -82,7 +90,22 @@ export function Login({
           <p>
             Загружайте файлы, сверяйте хеши и отслеживайте результаты анализа.
           </p>
-          <label htmlFor="password">Пароль оператора</label>
+          <label htmlFor="login">Логин</label>
+          <div className="password">
+            <UserRound />
+            <input
+              id="login"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              autoFocus
+              value={login}
+              maxLength={64}
+              onChange={(e) => setLogin(e.target.value)}
+            />
+          </div>
+          <label htmlFor="password">Пароль</label>
           <div className="password">
             <KeyRound />
             <input
@@ -91,7 +114,7 @@ export function Login({
               autoComplete="current-password"
               required
               value={password}
-              autoFocus
+              maxLength={256}
               onChange={(e) => setPassword(e.target.value)}
             />
             <button
@@ -104,7 +127,10 @@ export function Login({
             </button>
           </div>
           {error && <Notice>{error}</Notice>}
-          <button className="primary" disabled={!password || busy}>
+          <button
+            className="primary"
+            disabled={!login.trim() || !password || busy}
+          >
             {busy ? (
               <>
                 <LoaderCircle className="spin" />

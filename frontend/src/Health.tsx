@@ -28,6 +28,7 @@ export function Health() {
     !error &&
     data?.watcher.alive &&
     data.worker.alive &&
+    data.queue.expired === 0 &&
     !scan.failed &&
     !paused;
   const text = error
@@ -58,11 +59,23 @@ export function Health() {
           {error && <Notice retry={refresh}>{error}</Notice>}
           {data && (
             <>
-              <h3>Обработчик очереди</h3>
+              <h3>Очередь обработки</h3>
               <p>
                 {data.worker.alive ? "Работает" : "Нет связи"} ·{" "}
                 {when(data.worker.last_seen)}
               </p>
+              <dl className="pairs">
+                <dt>Обработчики</dt>
+                <dd>{data.queue.workers}</dd>
+                <dt>Ожидают</dt>
+                <dd>{data.queue.queued}</dd>
+                <dt>В работе</dt>
+                <dd>{data.queue.running}</dd>
+                <dt>Возраст старейшей задачи</dt>
+                <dd>{Math.ceil(data.queue.oldest_seconds)} с</dd>
+                <dt>Просрочено</dt>
+                <dd>{data.queue.expired}</dd>
+              </dl>
               <h3>Отслеживаемая папка</h3>
               <p>
                 {data.watcher.alive ? "Работает" : "Нет связи"} ·{" "}
