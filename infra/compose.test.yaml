@@ -9,11 +9,14 @@ services:
 
   browser:
     build: ./infra/e2e
+    # Keep Chromium on the same loopback origin as the UI. The test project
+    # owns this network namespace and its own nginx and API instances.
+    network_mode: service:web
     init: true
     user: "${AFR_UID:?}:${AFR_GID:?}"
     shm_size: 1gb
     environment:
-      AFR_URL: http://web
+      AFR_URL: http://127.0.0.1
       AFR_PASSWORD: "${AFR_PASSWORD:?}"
       AFR_API_KEY: "${AFR_API_KEY:?}"
       AFR_INBOX: /inbox

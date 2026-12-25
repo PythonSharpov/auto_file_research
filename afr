@@ -188,7 +188,7 @@ suite() (
     port=0
     mkdir -- "$inbox"
     generate_config > "$config"
-    export AFR_TEST_ORIGIN=',http://web'
+    export AFR_TEST_ORIGIN=',http://127.0.0.1'
     extra=(-f "$root/infra/compose.test.yaml")
     printf '\n=== %s | isolated project %s ===\n' "$kind" "$project"
     stack config --quiet
