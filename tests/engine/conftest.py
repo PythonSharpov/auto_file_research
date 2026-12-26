@@ -29,7 +29,7 @@ class API:
         )
         return res.json()
 
-    def post(self, path, **body):
+    def post(self, path, /, **body):
         return self.call("POST", path, body)
 
     def get(self, path):
