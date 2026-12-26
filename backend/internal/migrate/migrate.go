@@ -31,7 +31,7 @@ func load(version string) migration {
 
 func digest(data string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(data))) }
 
-var steps = []migration{load("0001"), load("0002"), load("0003")}
+var steps = []migration{load("0001"), load("0002"), load("0003"), load("0004")}
 
 // Signature of the frozen Alembic 0001 catalog, independently verified against
 // 0001.sql on every clean install. It excludes schema names, OIDs and owners.
