@@ -28,12 +28,16 @@ type client struct {
 	http                       *http.Client
 }
 
-func (c *client) post(ctx context.Context, path string, a executor.Assignment, body []byte) (*http.Response, error) {
-	r, err := http.NewRequestWithContext(ctx, "POST", c.url+path, bytes.NewReader(body))
+func (c *client) post(ctx context.Context, path string, a executor.Assignment, body io.Reader) (*http.Response, error) {
+	r, err := http.NewRequestWithContext(ctx, "POST", c.url+path, body)
 	if err != nil {
+		if closer, ok := body.(io.Closer); ok {
+			_ = closer.Close()
+		}
 		return nil, err
 	}
 	r.Header.Set("Authorization", "Bearer "+c.key)
+	r.Header.Set("X-Kind", a.Kind)
 	r.Header.Set("X-Job", a.Job)
 	r.Header.Set("X-Ticket", a.Token)
 	r.Header.Set("X-Attempt", strconv.Itoa(a.Attempt))
@@ -70,12 +74,7 @@ func (c *client) sample(ctx context.Context, dir string, a executor.Assignment) 
 	}
 	return os.Chmod(path, 0444)
 }
-func (c *client) execute(ctx context.Context, a executor.Assignment) executor.Output {
-	dir, err := os.MkdirTemp(c.root, "attempt-")
-	if err != nil {
-		return executor.Output{Error: "runner_unavailable"}
-	}
-	defer os.RemoveAll(dir)
+func (c *client) execute(ctx context.Context, dir string, a executor.Assignment) executor.Output {
 	if setupDir(dir) != nil {
 		return executor.Output{Error: "runner_unavailable"}
 	}
@@ -93,16 +92,24 @@ func (c *client) execute(ctx context.Context, a executor.Assignment) executor.Ou
 	default:
 		return executor.Output{Error: "invalid_kind"}
 	}
-	if a.Kind == "trial" {
-		if err = c.sample(ctx, dir, a); err != nil {
+	limit := executor.MaxContext
+	if a.Kind == "step" {
+		limit = executor.MaxStepInput
+		if in.Original == nil {
+			return executor.Output{Error: "invalid_kind"}
+		}
+	}
+	if a.Kind == "trial" || a.Kind == "step" {
+		if err := c.sample(ctx, dir, a); err != nil {
 			return executor.Output{Error: "input_unavailable"}
 		}
 	} else if a.Kind != "validate" || in.Metadata != nil {
 		return executor.Output{Error: "invalid_kind"}
 	}
 	in.Image = ""
+	in.Child = false
 	data, err := json.Marshal(in)
-	if err != nil || len(data) > executor.MaxContext || writeInput(dir, "input.json", data) != nil {
+	if err != nil || len(data) > limit || writeInput(dir, "input.json", data) != nil {
 		return executor.Output{Error: "context_limit"}
 	}
 	return c.run(ctx, dir, image, "main.py", profile, in)
@@ -118,7 +125,7 @@ func (c *client) once(ctx context.Context) error {
 		return nil
 	}
 	var a executor.Assignment
-	if json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&a) != nil || a.Schema != executor.Schema || a.Token == "" {
+	if json.NewDecoder(io.LimitReader(res.Body, executor.MaxStepInput+(1<<20))).Decode(&a) != nil || a.Schema != executor.Schema || a.Token == "" {
 		return executor.ErrInvalid
 	}
 	job, cancel := context.WithTimeout(ctx, 9*time.Minute)
@@ -144,18 +151,32 @@ func (c *client) once(ctx context.Context) error {
 			}
 		}
 	}()
-	out := c.execute(job, a)
+	out := executor.Output{Error: "runner_unavailable"}
+	dir, err := os.MkdirTemp(c.root, "attempt-")
+	if err == nil {
+		defer os.RemoveAll(dir)
+		out = c.execute(job, dir, a)
+	}
 	if job.Err() != nil {
 		return job.Err()
 	}
 	out.Duration = time.Since(start).Milliseconds()
 	out.Schema = executor.Schema
 	out.Attempt = a.Attempt
-	data, err := json.Marshal(out)
-	if err != nil {
-		return err
+	var body io.Reader
+	if a.Kind == "step" {
+		body, err = executor.StepReply(dir, a.Input.Kind, out)
+		if err != nil {
+			return err
+		}
+	} else {
+		data, err := json.Marshal(out)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(data)
 	}
-	res, err = c.post(job, "/complete", a, data)
+	res, err = c.post(job, "/complete", a, body)
 	if err == nil {
 		res.Body.Close()
 	}

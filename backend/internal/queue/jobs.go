@@ -31,7 +31,7 @@ func Acquire(ctx context.Context, pool *pgxpool.Pool, workerID string) (*Claim, 
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		c := Claim{WorkerID: workerID}
 		err := tx.QueryRow(ctx, `SELECT job_id::text,run_id::text,attempt FROM jobs
-            WHERE kind='run' AND available_at<=now() AND lease_until<=now()
+            WHERE kind='run' AND execution_id IS NULL AND available_at<=now() AND lease_until<=now()
             ORDER BY available_at,job_id LIMIT 1 FOR UPDATE SKIP LOCKED`).
 			Scan(&c.JobID, &c.RunID, &c.Attempt)
 		if errors.Is(err, pgx.ErrNoRows) {

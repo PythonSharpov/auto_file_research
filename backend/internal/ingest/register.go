@@ -254,7 +254,9 @@ func enqueue(ctx context.Context, tx pgx.Tx, sha, actorID, key string) (string, 
 	}
 	var id string
 	err := tx.QueryRow(ctx, `INSERT INTO runs(run_id,sha256,reason,status,version,snapshot,trace,idempotency_key,requested_by)
- VALUES(gen_random_uuid(),$1,$2,'queued','initial-v1','{"entry_id":"end","nodes":{"end":{"kind":"End"}}}','[]',NULLIF($3,''),$4)
+ SELECT gen_random_uuid(),$1,$2,'queued',coalesce(v.id::text,'initial-v1'),
+ coalesce(v.snapshot,'{"entry_id":"end","nodes":{"end":{"kind":"End"}}}'::jsonb),'[]',NULLIF($3,''),$4
+ FROM (SELECT 1) seed LEFT JOIN graph_active a ON true LEFT JOIN graph_versions v ON v.id=a.version_id
  RETURNING run_id::text`, sha, reason, key, actorID).Scan(&id)
 	if err != nil {
 		return "", err

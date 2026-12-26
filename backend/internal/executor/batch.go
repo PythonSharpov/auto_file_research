@@ -23,14 +23,33 @@ type Item struct {
 	Size    *int64 `json:"size"`
 	SHA     string `json:"sha256"`
 }
+type Value struct {
+	Kind  string          `json:"kind"`
+	Value json.RawMessage `json:"value"`
+}
 type Batch struct {
 	Schema string `json:"schema"`
 	Mode   string `json:"mode"`
-	Result struct {
-		Kind  string          `json:"kind"`
-		Value json.RawMessage `json:"value"`
-	} `json:"result"`
-	Items []Item `json:"items"`
+	Result Value  `json:"result"`
+	Items  []Item `json:"items"`
+}
+
+// VerifiedBatch is the enriched manifest. Only the trusted receiver creates
+// the authoritative hashes, depth, header and format from actual bytes.
+type VerifiedBatch struct {
+	Schema string         `json:"schema"`
+	Mode   string         `json:"mode"`
+	Result Value          `json:"result"`
+	Items  []VerifiedItem `json:"items"`
+}
+type VerifiedItem struct {
+	Ordinal int    `json:"ordinal"`
+	Slot    string `json:"slot"`
+	Parent  string `json:"parent_slot,omitempty"`
+	Emit    bool   `json:"emit"`
+	Label   string `json:"label"`
+	Depth   int    `json:"depth"`
+	Metadata
 }
 type FrameResult struct {
 	Error   string          `json:"error_code"`
@@ -93,7 +112,7 @@ func ReadFrames(r io.Reader, dir string, used Budget) (FrameResult, []ingest.Chi
 		}
 		if k == 'J' {
 			if n > MaxResult {
-				return result, nil, ErrLimit
+				return result, nil, ErrManifestLimit
 			}
 			raw := make([]byte, n)
 			if _, err = io.ReadFull(r, raw); err != nil || Decode(raw, &result) != nil {
@@ -170,7 +189,7 @@ func VerifyBatch(raw json.RawMessage, children []ingest.Child, used Budget) (jso
 	}
 	out, err := json.Marshal(map[string]any{"schema": b.Schema, "mode": b.Mode, "result": b.Result, "items": items})
 	if len(out) > MaxResult {
-		return nil, ErrLimit
+		return nil, ErrManifestLimit
 	}
 	return out, err
 }
@@ -179,6 +198,9 @@ func VerifyBatch(raw json.RawMessage, children []ingest.Child, used Budget) (jso
 // Object keys are derived from bytes, never labels, paths or manifest fields.
 func Publish(dir, root string, children []ingest.Child) error {
 	if err := os.MkdirAll(root, 0700); err != nil {
+		return err
+	}
+	if err := checkNamespace(root); err != nil {
 		return err
 	}
 	for i, c := range children {
@@ -198,7 +220,10 @@ func Publish(dir, root string, children []ingest.Child) error {
 			f.Close()
 		}
 	}
-	return syncObjects(root)
+	if err := syncObjects(root); err != nil {
+		return err
+	}
+	return syncObjects(filepath.Dir(root))
 }
 
 var objectKey = regexp.MustCompile("^[a-f0-9]{64}$")

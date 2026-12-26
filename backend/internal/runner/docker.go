@@ -165,6 +165,12 @@ func deadlineError(kind string) string {
 	}
 	return "timeout"
 }
+func budgetError(in executor.Input) string {
+	if in.Original != nil {
+		return "budget_limit"
+	}
+	return "output_limit"
+}
 
 // run streams stdout directly into the frame parser. An invalid frame stops
 // the container even if the child is still filling its pipe.
@@ -207,6 +213,9 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 		return fail("isolation_unavailable")
 	}
 	if errors.Is(readErr, executor.ErrLimit) {
+		return fail(budgetError(in))
+	}
+	if errors.Is(readErr, executor.ErrManifestLimit) {
 		return fail("output_limit")
 	}
 	if readErr != nil || waitErr != nil || state != "false 0" {
@@ -232,6 +241,8 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 	}
 	if frame.Error != "" {
 		switch frame.Error {
+		case "budget_limit":
+			return fail(budgetError(in))
 		case "module_error", "invalid_signature", "invalid_result", "missing_run", "syntax_error", "invalid_zip", "output_limit", "memory_limit", "yara_syntax", "yara_timeout", "empty_rules", "build_failed":
 			out.Error = frame.Error
 			return out
@@ -263,12 +274,16 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 		}
 	default:
 		out.Payload, err = executor.VerifyBatch(frame.Payload, children, in.Budget)
-		// Trial content never enters the permanent archive.
-		if err == nil {
+		// Trial content never enters the permanent archive. For a graph step
+		// the dispatcher will re-verify the bytes before it publishes them.
+		if err == nil && in.Original == nil {
 			err = executor.Publish(dir, filepath.Join(dir, "children"), children)
 		}
 	}
 	if errors.Is(err, executor.ErrLimit) {
+		return fail(budgetError(in))
+	}
+	if errors.Is(err, executor.ErrManifestLimit) {
 		return fail("output_limit")
 	}
 	if err != nil {

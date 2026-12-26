@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/PythonSharpov/auto_file_research/backend/internal/executor"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/ingest"
@@ -19,6 +20,7 @@ import (
 // This handler has its own process and listening socket, never the web mux.
 func Dispatcher(db *pgxpool.Pool, cfg ingest.Config, secret string) http.Handler {
 	a := API{pool: db, files: ingest.Service{DB: db, Config: cfg}}
+	var turn atomic.Uint64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if len(secret) < 32 || r.Header.Get("Origin") != "" || r.Method != "POST" ||
@@ -27,7 +29,21 @@ func Dispatcher(db *pgxpool.Pool, cfg ingest.Config, secret string) http.Handler
 			return
 		}
 		if r.URL.Path == "/next" {
-			task, err := a.next(r.Context())
+			// Alternate the preferred lane so sustained traffic in either
+			// the graph engine or the library cannot block the other.
+			var task executor.Assignment
+			var err error
+			if turn.Add(1)%2 == 0 {
+				task, err = queue.NextStep(r.Context(), db)
+				if errors.Is(err, pgx.ErrNoRows) {
+					task, err = a.next(r.Context())
+				}
+			} else {
+				task, err = a.next(r.Context())
+				if errors.Is(err, pgx.ErrNoRows) {
+					task, err = queue.NextStep(r.Context(), db)
+				}
+			}
 			if errors.Is(err, pgx.ErrNoRows) {
 				w.WriteHeader(204)
 				return
@@ -41,6 +57,10 @@ func Dispatcher(db *pgxpool.Pool, cfg ingest.Config, secret string) http.Handler
 		}
 		if r.URL.Path != "/input" && r.URL.Path != "/pulse" && r.URL.Path != "/complete" {
 			w.WriteHeader(404)
+			return
+		}
+		if r.Header.Get("X-Kind") == "step" {
+			a.dispatchStep(w, r)
 			return
 		}
 		var out executor.Output

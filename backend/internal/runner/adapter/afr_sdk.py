@@ -12,6 +12,10 @@ class Limit(Exception):
     pass
 
 
+class BudgetLimit(Limit):
+    pass
+
+
 def frame(kind, data):
     for chunk in (struct.pack(">cI", kind, len(data)), data):
         view = memoryview(chunk)
@@ -52,13 +56,13 @@ class ArtifactBatch:
     def add(self, stream, label, parent_slot=None, emit=True):
         depth = self.depths[parent_slot] + 1
         if depth > 5 or len(self.items) >= self.capacity:
-            raise Limit()
+            raise BudgetLimit()
         slot = f"part{len(self.items)}"
         digest = hashlib.sha256()
         size = 0
         while chunk := stream.read(min(self.remaining + 1, 65536)):
             if len(chunk) > min(self.remaining, 65536):
-                raise Limit()
+                raise BudgetLimit()
             size += len(chunk)
             self.remaining -= len(chunk)
             digest.update(chunk)

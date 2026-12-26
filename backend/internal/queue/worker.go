@@ -157,8 +157,10 @@ func run(ctx context.Context, pool *pgxpool.Pool, width int, grace time.Duration
 	defer cancel()
 	var wg sync.WaitGroup
 	wg.Go(func() { pulse(ctx, pool, id, width) })
+	wg.Go(func() { graphLoop(ctx, pool, true) })
 	for range width {
 		wg.Go(func() { slot(ctx, active, pool, id, execute) })
+		wg.Go(func() { graphLoop(ctx, pool, false) })
 	}
 	<-ctx.Done()
 	timer := time.AfterFunc(grace, cancel)
