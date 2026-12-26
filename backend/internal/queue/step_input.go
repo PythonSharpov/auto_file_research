@@ -38,9 +38,9 @@ func (x *execution) input(ctx context.Context, tx pgx.Tx, a activation) (executo
 	in.Metadata, in.Original = &current, &original
 	if in.Child {
 		rows, err := tx.Query(ctx, `WITH RECURSIVE tree AS (
-   SELECT * FROM artifacts WHERE artifact_id=$1 UNION ALL
-   SELECT p.* FROM tree c JOIN artifacts p ON p.artifact_id=c.parent_artifact_id)
-   SELECT to_jsonb(tree)-'header' FROM tree ORDER BY depth`, a.artifact)
+   SELECT * FROM artifacts WHERE artifact_id=$1 AND run_id=$2 UNION ALL
+   SELECT p.* FROM tree c JOIN artifacts p ON p.artifact_id=c.parent_artifact_id AND p.run_id=$2)
+   SELECT to_jsonb(tree)-'header' FROM tree ORDER BY depth`, a.artifact, x.id)
 		if err != nil {
 			return in, err
 		}
@@ -53,9 +53,9 @@ func (x *execution) input(ctx context.Context, tx pgx.Tx, a activation) (executo
 		return in, nil
 	}
 	rows, err := tx.Query(ctx, `WITH RECURSIVE chain AS (
- SELECT context_head,context_entry,kind FROM steps WHERE activation_id=$1 UNION ALL
- SELECT s.context_head,s.context_entry,s.kind FROM chain c JOIN steps s ON s.activation_id=c.context_head)
- SELECT context_entry,kind FROM chain`, a.head)
+ SELECT context_head,context_entry,kind FROM steps WHERE activation_id=$1 AND run_id=$2 UNION ALL
+ SELECT s.context_head,s.context_entry,s.kind FROM chain c JOIN steps s ON s.activation_id=c.context_head AND s.run_id=$2)
+ SELECT context_entry,kind FROM chain`, a.head, x.id)
 	if err != nil {
 		return in, err
 	}
@@ -82,6 +82,13 @@ func (x *execution) input(ctx context.Context, tx pgx.Tx, a activation) (executo
 }
 
 func NextStep(ctx context.Context, pool *pgxpool.Pool) (executor.Assignment, error) {
+	// A full runner can leave a backlog older than the outage threshold.
+	// Remember recent polls even when the last active slot just finished.
+	if _, err := pool.Exec(ctx, `INSERT INTO heartbeats(service,detail) VALUES ('runner','{}')
+ ON CONFLICT(service) DO UPDATE SET last_seen=clock_timestamp()
+ WHERE heartbeats.last_seen<now()-interval '3 seconds'`); err != nil {
+		return executor.Assignment{}, err
+	}
 	a, err := claimGraph(ctx, pool, true)
 	if err == nil && a.Job == "" {
 		err = pgx.ErrNoRows

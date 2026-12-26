@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/PythonSharpov/auto_file_research/backend/internal/jobstore"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/PythonSharpov/auto_file_research/backend/internal/jobstore"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/testdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"

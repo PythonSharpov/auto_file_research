@@ -98,7 +98,10 @@ func abortRun(ctx context.Context, tx pgx.Tx, id, code string) error {
 	_, err := tx.Exec(ctx, `WITH revoked AS (DELETE FROM jobs WHERE execution_id=$1),
  closed AS (UPDATE steps SET status='cancelled',error_code=$2,finished_at=clock_timestamp()
  WHERE run_id=$1 AND status IN ('queued','running')),
- ended AS (UPDATE executions SET status='failed',finished_at=clock_timestamp(),error_code=$2,pending=0
+ ended AS (UPDATE executions SET status='failed',finished_at=clock_timestamp(),error_code=$2,pending=0,
+ children=(SELECT count(*) FROM artifacts WHERE run_id=$1 AND depth>0),
+ bytes=(SELECT coalesce(sum(size),0) FROM artifacts WHERE run_id=$1 AND depth>0),
+ warnings=(SELECT count(*) FROM steps WHERE run_id=$1 AND port='Error' AND status='failed')
  WHERE id=$1 AND status IN ('queued','running') RETURNING id)
  UPDATE runs SET status='failed',finished_at=clock_timestamp(),error_code=$2 WHERE run_id IN (SELECT id FROM ended)`, id, code)
 	return err
@@ -239,6 +242,7 @@ func claimGraph(ctx context.Context, pool *pgxpool.Pool, external bool) (executo
    AND (x.deadline IS NULL OR x.deadline>now()) AND `+permitted+`
    AND ((j.external_step AND j.attempt<$2)=$1 OR
      (NOT $1 AND j.external_step AND j.available_at<now()-interval '16 seconds'
+     AND NOT EXISTS (SELECT FROM heartbeats WHERE service='runner' AND last_seen>now()-interval '16 seconds')
      AND NOT EXISTS (SELECT FROM jobs live WHERE live.worker_id IS NOT NULL AND live.lease_until>now()
        AND (live.external_step OR live.kind IN ('trial','build','validate')))))
    ORDER BY j.available_at,j.job_id LIMIT 1 FOR UPDATE OF x SKIP LOCKED`, external, maxAttempts).
