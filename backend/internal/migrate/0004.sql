@@ -40,4 +40,3 @@ CREATE TABLE graph_active (
     actor uuid NOT NULL REFERENCES users,
     activated_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-
