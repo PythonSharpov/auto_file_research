@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 import struct
-import sys
 
 _wire = os.fdopen(os.dup(1), "wb", buffering=0)
 os.dup2(2, 1)
@@ -21,7 +20,7 @@ def frame(kind, data):
 
 
 def send(**result):
-    raw = json.dumps(result, allow_nan=False, separators=(",", ":")).encode()
+    raw = json.dumps(result, allow_nan=False, ensure_ascii=False, separators=(",", ":")).encode()
     if len(raw) > 1024 * 1024:
         raise Limit()
     frame(b"J", raw)
@@ -45,13 +44,14 @@ def validate(value, depth=0):
 class ArtifactBatch:
     def __init__(self, value):
         self.items = []
+        self.capacity = 100 - used["count"]
         self.value = value
         self.remaining = 67108864 - used["bytes"]
         self.depths = {None: used["depth"]}
 
     def add(self, stream, label, parent_slot=None, emit=True):
         depth = self.depths[parent_slot] + 1
-        if depth > 5 or len(self.items) + used["count"] >= 100:
+        if depth > 5 or len(self.items) >= self.capacity:
             raise Limit()
         slot = f"part{len(self.items)}"
         digest = hashlib.sha256()

@@ -43,7 +43,15 @@ func TestDispatchFencing(t *testing.T) {
 		}
 		return task
 	}
+	{
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("POST", "/next", nil))
+		if w.Code != 403 {
+			t.Fatal("missing dispatcher credential")
+		}
+	}
 	send("/next", "", "", "", 204)
+	var expired string
 	for i := 1; i <= 2; i++ {
 		if _, err = queue.AcquireOperation(ctx, db, "worker"); err != nil {
 			t.Fatal(err)
@@ -55,12 +63,15 @@ func TestDispatchFencing(t *testing.T) {
 			if _, err = db.Exec(ctx, "UPDATE jobs SET lease_until=now()"); err != nil {
 				t.Fatal(err)
 			}
+			expired = token
 			send("/pulse", token, "1", "", 409)
 			continue
 		}
 		send("/pulse", token, "1", "", 409)
 		send("/pulse", token, "2", "", 204)
 		body := `{"schema":"Executor/v1","attempt":2,"duration_ms":42,"payload":true}`
+		send("/complete", expired, "2", body, 409)
+		send("/complete", expired, "1", strings.Replace(body, "attempt\":2", "attempt\":1", 1), 409)
 		send("/complete", token, "2", body, 204)
 		send("/complete", token, "2", body, 409)
 	}

@@ -63,6 +63,8 @@ const errorNames: Record<string, string> = {
   memory_limit: "Превышен лимит памяти.",
   output_limit: "Превышен лимит результата или распаковки.",
   module_error: "Вызов функции завершился ошибкой.",
+  invalid_signature:
+    "Функция run должна принимать три позиционных аргумента и возвращать результат синхронно.",
   missing_run: "Модуль должен определять функцию run.",
   pull_failed: "Не удалось загрузить образ.",
   probe_failed: "Не прошла проверка версии или импорта.",
@@ -292,7 +294,7 @@ export default function Library({
     setSource(item?.source ?? initial[section] ?? "");
     setRoutes(item?.routes.join(", ") ?? "");
     setEnvID(item?.environment ?? "");
-    setVersion(String(item?.spec.python ?? "3.12"));
+    if (item?.spec.python) setVersion(String(item.spec.python));
     setEditorKey((v) => v + 1);
     setAdditional([]);
     setError("");

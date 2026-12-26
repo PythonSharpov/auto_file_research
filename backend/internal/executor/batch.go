@@ -1,13 +1,13 @@
 package executor
 
 import (
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -118,6 +118,9 @@ func ReadFrames(r io.Reader, dir string, used Budget) (FrameResult, []ingest.Chi
 			src = strings.NewReader("")
 		}
 		child, err := ingest.DescribeChild(f, src)
+		if err == nil {
+			err = f.Sync()
+		}
 		closed := f.Close()
 		if err != nil {
 			return result, nil, err
@@ -183,7 +186,7 @@ func Publish(dir, root string, children []ingest.Child) error {
 		return err
 	}
 	for i, c := range children {
-		if len(c.SHA256) != 64 || strings.ContainsAny(c.SHA256, "/\\") {
+		if !objectKey.MatchString(c.SHA256) {
 			return ErrInvalid
 		}
 		src := filepath.Join(dir, fmt.Sprintf("part%d", i))
@@ -192,17 +195,14 @@ func Publish(dir, root string, children []ingest.Child) error {
 			if !os.IsExist(err) {
 				return err
 			}
-			f, err := os.Open(dst)
+			f, err := OpenChild(root, c.SHA256, c.Size)
 			if err != nil {
 				return err
 			}
-			h := sha256.New()
-			n, err := io.Copy(h, io.LimitReader(f, c.Size+1))
 			f.Close()
-			if err != nil || n != c.Size || fmt.Sprintf("%x", h.Sum(nil)) != c.SHA256 {
-				return ErrInvalid
-			}
 		}
 	}
-	return nil
+	return syncObjects(root)
 }
+
+var objectKey = regexp.MustCompile("^[a-f0-9]{64}$")

@@ -1,3 +1,4 @@
+import inspect
 import json
 import sys
 
@@ -30,6 +31,12 @@ def main():
             if not callable(scope.get("run")):
                 return sdk.send(error_code="missing_run")
             if "metadata" not in req:
+                try:
+                    inspect.signature(scope["run"]).bind(SAMPLE, {}, [])
+                except (TypeError, ValueError):
+                    return sdk.send(error_code="invalid_signature")
+                if inspect.iscoroutinefunction(scope["run"]) or inspect.isgeneratorfunction(scope["run"]):
+                    return sdk.send(error_code="invalid_signature")
                 return sdk.send(payload=True)
             value = scope["run"](SAMPLE, req["metadata"], req["previous_results"])
         except SyntaxError as exc:

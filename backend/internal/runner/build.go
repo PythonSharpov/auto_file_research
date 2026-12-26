@@ -24,7 +24,19 @@ var yaraWheels = map[string]executor.Wheel{
 	"arm64": {SHA256: "93f5f5aba88e2ed2aaebfbb697433a0c8020c6a6c6a711e900a29e9b512d5c3a", File: "87/9b/e21f534f33062f2e5f6dceec3cb4918f4923264b1609652adc0c83fe2bde/yara_python-4.5.4-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", Module: "yara"},
 }
 
-func fetchWheel(ctx context.Context, dir string, w executor.Wheel) error {
+func (c *client) fetchWheel(ctx context.Context, dir string, w executor.Wheel) error {
+	cache := filepath.Join(c.root, "wheels")
+	if err := os.MkdirAll(cache, 0700); err != nil {
+		return err
+	}
+	cached := filepath.Join(cache, w.SHA256)
+	if f, err := os.Open(cached); err == nil {
+		data, readErr := io.ReadAll(io.LimitReader(f, 16<<20))
+		f.Close()
+		if readErr == nil && fmt.Sprintf("%x", sha256.Sum256(data)) == w.SHA256 {
+			return writeInput(dir, filepath.Base(w.File), data)
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://files.pythonhosted.org/packages/"+w.File, nil)
 	if err != nil {
 		return err
@@ -39,7 +51,19 @@ func fetchWheel(ctx context.Context, dir string, w executor.Wheel) error {
 	if res.StatusCode != 200 || err != nil || fmt.Sprintf("%x", sha256.Sum256(b)) != w.SHA256 {
 		return errors.New("wheel integrity")
 	}
-	return writeInput(dir, filepath.Base(w.File), b)
+	if err = writeInput(dir, filepath.Base(w.File), b); err != nil {
+		return err
+	}
+	// Publishing a verified wheel is best effort. Concurrent downloads are safe.
+	tmp, err := os.CreateTemp(cache, ".wheel-")
+	if err == nil {
+		defer os.Remove(tmp.Name())
+		_, writeErr := tmp.Write(b)
+		if tmp.Close() == nil && writeErr == nil {
+			_ = os.Rename(tmp.Name(), cached)
+		}
+	}
+	return nil
 }
 
 type manifest struct {
@@ -87,7 +111,7 @@ func (c *client) makeImage(ctx context.Context, dir, version string, lock map[st
 	var req strings.Builder
 	for _, pin := range slices.Sorted(maps.Keys(lock)) {
 		w := lock[pin]
-		if fetchWheel(ctx, dir, w) != nil {
+		if c.fetchWheel(ctx, dir, w) != nil {
 			return m, errors.New("wheel_unavailable")
 		}
 		modules = append(modules, w.Module)

@@ -79,6 +79,8 @@ def unpack(sample, recursive):
         if (not name or "\x00" in name or path.anchor or ".." in path.parts or ":" in name
                 or kind not in (0, allowed) or item.external_attr & 0x400):
             raise ValueError()
+        if not item.is_dir() and (batch.depths[parent] >= 5 or len(batch.items) >= batch.capacity):
+            raise Limit()
         data = read_entry(archive, item, batch.remaining)
         if item.is_dir():
             if item.file_size:

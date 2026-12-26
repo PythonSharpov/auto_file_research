@@ -2,6 +2,7 @@
 import hashlib
 import io
 import os
+import socket
 import time
 import zipfile
 
@@ -87,6 +88,7 @@ def test_library_ui(rt):
     result = page.locator(".library-output")
     expect(result).to_contain_text("3.13.", timeout=90000)
     button("Новая запись").click()
+    button("Python 3.12").click()
     page.locator("input[type=file]").set_input_files({
         "name": "requirements.txt", "mimeType": "text/plain", "buffer": b"packaging==25.0\r\n"
     })
@@ -94,10 +96,13 @@ def test_library_ui(rt):
     button("Собрать окружение").click()
     expect(result).to_contain_text("packaging==25.0", timeout=90000)
     page.get_by_role("link", name="Модули", exact=True).click()
+    expect(page.get_by_role("heading", name="Новый модуль")).to_be_visible()
     page.locator("input[type=file]").set_input_files({
         "name": "first.py", "mimeType": "text/plain",
         "buffer": b"def run(file_path, metadata, previous_results):\r\n    import packaging\r\n    return packaging.__version__\r\n"
     })
+    expect(page.get_by_label("Название", exact=True)).to_have_value("first")
+    expect(page.locator(".cm-content")).to_contain_text("import packaging")
     page.get_by_label("Версия окружения").select_option(label="requirements · v1 · 3.12." +
         rt.client.get("/api/v1/runtimes/" + rt.bare).json()["manifest"]["python"].split(".")[-1])
     button("Сохранить черновик").click()
@@ -108,14 +113,17 @@ def test_library_ui(rt):
     button("Запустить пробу").click()
     expect(result).to_contain_text('"value": "25.0"', timeout=30000)
     page.get_by_role("link", name="Правила", exact=True).click()
+    expect(page.get_by_role("heading", name="Новое правило YARA")).to_be_visible()
     src = b"rule alpha {\r\n    condition: true\r\n}\r\n"
     page.locator("input[type=file]").set_input_files({
         "name": "alpha.yar", "mimeType": "text/plain", "buffer": src
     })
-    with page.expect_response("**/api/v1/rules") as created:
+    expect(page.get_by_label("Название", exact=True)).to_have_value("alpha")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/v1/rules")) as created:
         button("Сохранить черновик").click()
     rid = created.value.json()["id"]
     assert rt.client.get("/api/v1/rules/" + rid).json()["source"].encode() == src
+    expect(page.get_by_role("heading", name="alpha · v1")).to_be_visible()
     page.set_viewport_size({"width": 360, "height": 780})
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     browser.close()
@@ -123,8 +131,10 @@ def test_library_ui(rt):
 
 
 def test_versions_context_and_isolation(rt):
-    assert rt.client.get("/health/live").ok
-    source = """import os, socket, dateutil
+    # Resolve and contact the very same local service from the test network.
+    address = socket.gethostbyname("api")
+    assert rt.client.get(f"http://{address}:8000/health/live").ok
+    source = f"""import os, socket, dateutil
 assert not os.path.exists('/var/run/docker.sock')
 assert not os.path.exists('/data')
 assert not any(k.startswith('AFR_') or k=='DATABASE_URL' for k in os.environ)
@@ -134,7 +144,7 @@ try:
 except OSError:
     pass
 try:
-    socket.create_connection(('127.0.0.1', 80), timeout=1)
+    socket.create_connection(('{address}', 8000), timeout=1)
     raise AssertionError('network reachable')
 except OSError:
     pass
@@ -199,6 +209,7 @@ def archive(*items):
     return buf.getvalue()
 
 
+@pytest.mark.filterwarnings("ignore:Duplicate name:UserWarning")
 def test_zip(rt):
     inner = archive(("a.txt", b"abc"), ("a.txt", b"abc"))
     sha = rt.upload(archive(("sub.zip", inner)))
@@ -210,6 +221,46 @@ def test_zip(rt):
     assert rt.trial("zip_recursive", sha256=sha)["payload"]["items"] == items
     assert len(rt.trial("zip", sha256=sha)["payload"]["items"]) == 1
     rt.trial("zip", "invalid_zip", sha256=rt.upload(archive(("../bad", b"abc"))))
+
+
+def test_concurrent_operations(rt):
+    slow = rt.module("import time\ntime.sleep(4)\nreturn 'slow'")
+    first = rt.post("trials", sha256=rt.sha, kind="action", revision=slow)
+    second = rt.post("environments", name="parallel", python="3.12",
+                     requirements="packaging==24.2")
+    third = rt.post("trials", sha256=rt.sha, kind="yara",
+                    source="rule fast { condition: true }")
+    assert len({op["operation_id"] for op in (first, second, third)}) == 3
+    assert rt.wait(first)["payload"]["result"]["value"] == "slow"
+    assert "packaging==24.2" in rt.wait(second)["payload"]["wheels"]
+    assert rt.wait(third)["payload"]["route"] == "Match"
+
+
+def test_invalid_module_cannot_publish(rt):
+    broken = rt.post("modules", name="bad signature", purpose="condition",
+                     source="def run(): return True", environment=rt.env)["id"]
+    rt.wait(rt.post(f"modules/{broken}/validate"), "invalid_signature")
+    result = rt.client.post(f"/api/v1/modules/{broken}/publish", headers=rt.headers)
+    assert result.status == 409
+
+
+def test_zip_boundaries(rt):
+    for count, code in [(100, ""), (101, "output_limit")]:
+        sha = rt.upload(archive(*[(str(i), b"") for i in range(count)]))
+        result = rt.trial("zip", code, sha256=sha)
+        if not code:
+            assert len(result["payload"]["items"]) == count
+    nested = b"abc"
+    for _ in range(5):
+        nested = archive(("child", nested))
+    out = rt.trial("zip_recursive", sha256=rt.upload(nested))
+    assert out["payload"]["items"][-1]["depth"] == 5
+    rt.trial("zip_recursive", "output_limit", sha256=rt.upload(archive(("next", nested))))
+    for name in ("/root/file", "C:\\outside", "dir/../outside"):
+        rt.trial("zip", "invalid_zip", sha256=rt.upload(archive((name, b"abc"))))
+    bad = bytearray(archive(("item", b"abc")))
+    bad[14] ^= 1  # local CRC no longer matches the directory
+    rt.trial("zip", "invalid_zip", sha256=rt.upload(bytes(bad)))
 
 
 def test_cancel(rt):

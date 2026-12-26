@@ -90,6 +90,10 @@ func (d docker) clean(ctx context.Context) error {
 		if err != nil || len(fields) != 2 || !strings.HasPrefix(fields[0], "/"+d.project+"-job-") {
 			continue
 		}
+		suffix := strings.TrimPrefix(fields[0], "/"+d.project+"-job-")
+		if job, err := uuid.Parse(suffix); err != nil || job.String() != suffix {
+			continue
+		}
 		until, err := strconv.ParseInt(fields[1], 10, 64)
 		if err == nil && until > 0 && until < time.Now().Unix() {
 			d.remove(id)
@@ -157,6 +161,9 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 	}
 	waitErr := cmd.Wait()
 	if ctx.Err() != nil {
+		if in.Kind == "yara" {
+			return fail("yara_timeout")
+		}
 		return fail("timeout")
 	}
 	state, err := command(ctx, "inspect", "-f", "{{.State.OOMKilled}} {{.State.ExitCode}}", name)
@@ -176,9 +183,12 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 		return fail("invalid_result")
 	}
 	out := executor.Output{Line: frame.Line, Logs: strings.ToValidUTF8(strings.ReplaceAll(logs.String(), "\x00", ""), "?")}
+	if frame.Line < 0 || frame.Line > executor.MaxContext || frame.Error != "" && len(frame.Payload) != 0 {
+		return fail("invalid_result")
+	}
 	if frame.Error != "" {
 		switch frame.Error {
-		case "module_error", "invalid_result", "missing_run", "syntax_error", "invalid_zip", "output_limit", "memory_limit", "yara_syntax", "yara_timeout", "empty_rules", "build_failed":
+		case "module_error", "invalid_signature", "invalid_result", "missing_run", "syntax_error", "invalid_zip", "output_limit", "memory_limit", "yara_syntax", "yara_timeout", "empty_rules", "build_failed":
 			out.Error = frame.Error
 			return out
 		default:

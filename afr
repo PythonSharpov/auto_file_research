@@ -180,6 +180,36 @@ launch_runner() {
     trap 'kill -TERM "$runner_pid" 2>/dev/null || true' INT TERM
 }
 
+wait_runner() {
+    local i
+    for ((i=0; i<480; i++)); do
+        if grep -q 'runner ready' "$scratch/runner.log"; then return; fi
+        kill -0 "$runner_pid" 2>/dev/null || break
+        sleep 1
+    done
+    tail -n 8 "$scratch/runner.log"
+    fail 'Sandbox readiness failed.'
+}
+
+test_recovery() {
+    # Only the disposable project has this DB and the synthetic trials below.
+    [[ "$project" =~ ^afr-test-[0-9a-f]{16}$ ]] || fail 'Expected isolated project.'
+    local i active
+    stack run --rm --no-deps -T browser python sandbox/recovery.py start
+    for ((i=0; i<20; i++)); do
+        active=$(stack exec -T db psql -XAt -U postgres -d afr -c \
+          "SELECT count(*) FROM operations WHERE status='running' AND dispatched_at IS NOT NULL AND ticket IS NOT NULL")
+        if [[ "$active" == 1 ]]; then break; fi
+        sleep 0.3
+    done
+    [[ "$active" == 1 ]] || fail 'Recovery job was not dispatched.'
+    kill -TERM "$runner_pid"
+    wait "$runner_pid" || true
+    launch_runner > "$scratch/runner.log" 2>&1
+    wait_runner
+    stack run --rm --no-deps -T browser python sandbox/recovery.py check
+}
+
 cleanup_suite() {
     local status=$?
     trap - EXIT
@@ -246,17 +276,11 @@ suite() (
             start_services
             if [[ "$kind" == sandbox ]]; then
                 build_runner
+                export XDG_CACHE_HOME="$scratch/cache"
                 launch_runner > "$scratch/runner.log" 2>&1
-                for ((i=0; i<480; i++)); do
-                    grep -q 'runner ready' "$scratch/runner.log" && break
-                    kill -0 "$runner_pid" 2>/dev/null || break
-                    sleep 1
-                done
-                if ! grep -q 'runner ready' "$scratch/runner.log"; then
-                    tail -n 8 "$scratch/runner.log"
-                    fail 'Sandbox readiness failed.'
-                fi
+                wait_runner
                 stack run --rm --no-deps -T browser python -m pytest -ra -p no:cacheprovider sandbox
+                test_recovery
             else
                 stack run --rm --no-deps -T browser
             fi

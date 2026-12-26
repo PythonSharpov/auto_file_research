@@ -172,7 +172,7 @@ func saveRevision(cat string) change {
 	return func(ctx context.Context, tx pgx.Tx, p principal, r *http.Request, data []byte) (response, error) {
 		var d draft
 		if executor.Decode(data, &d) != nil || strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 120 ||
-			len(d.Source) > 262144 || len(d.Description) > 4096 || !executor.Routes(d.Routes) || d.Entry != "" && !validID(d.Entry) {
+			len(d.Requirements) > 262144 || len(d.Source) > 262144 || len(d.Description) > 4096 || !executor.Routes(d.Routes) || d.Entry != "" && !validID(d.Entry) {
 			return response{}, invalid
 		}
 		if d.Routes == nil {
@@ -227,13 +227,17 @@ func saveRevision(cat string) change {
 			d.Source = d.Requirements
 			d.Environment = ""
 			d.Routes = []string{}
-			key := digest(d.Purpose + image + strings.Join(pins, "\n"))
+			var locked strings.Builder
+			for _, pin := range pins {
+				locked.WriteString(pin + "@" + executor.Wheels[pin].SHA256 + "\n")
+			}
+			key := digest(d.Purpose + image + locked.String())
 			buildKey = &key
 			if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", key); err != nil {
 				return response{}, err
 			}
 			var old json.RawMessage
-			err = tx.QueryRow(ctx, `SELECT jsonb_build_object('id',v.id,'entry_id',v.entry,'operation_id',o.id)
+			err = tx.QueryRow(ctx, `SELECT jsonb_build_object('id',v.id,'entry_id',v.entry,'operation_id',CASE WHEN o.expires_at>now() THEN o.id END)
  FROM revisions v JOIN library l ON v.entry=l.id JOIN revision_state s ON s.revision=v.id JOIN operations o ON o.revision=v.id
  WHERE v.build_key=$1 AND NOT l.archived AND s.status<>'failed' AND o.kind='build' LIMIT 1`, key).Scan(&old)
 			if err == nil {

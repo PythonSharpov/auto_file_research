@@ -52,7 +52,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
           curl -fsS http://127.0.0.1:8080/ | grep -q '<html'
 
-      - name: Check Go, migrations, frontend, concurrency and end-to-end workflows
+      - name: Check migrations, Go race detector, Docker sandbox, runtime recovery and browser
         run: ./afr verify
 
       - name: Verify the original stack, watch directory and restart

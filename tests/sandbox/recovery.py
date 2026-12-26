@@ -1,0 +1,25 @@
+"""Coordinate a real restart with the isolated CLI. Only an operation UUID crosses runs."""
+import os
+import sys
+from pathlib import Path
+from uuid import UUID
+
+from test_runtime import Runtime, sync_playwright
+
+
+if __name__ == "__main__":
+    assert os.environ["AFR_TESTING"] == "1"
+    marker = Path("/inbox/recovery.part")
+    with sync_playwright() as engine:
+        runtime = Runtime(engine.request.new_context(base_url=os.environ["AFR_URL"]))
+        if sys.argv[1] == "start":
+            runtime.env = runtime.client.get("/api/v1/runtimes").json()["items"][0]["id"]
+            rev = runtime.module("import time\ntime.sleep(6)\nreturn 'recovered'")
+            task = runtime.post("trials", sha256=runtime.sha, kind="action", revision=rev)
+            marker.write_text(task["operation_id"])
+        else:
+            result = runtime.wait({"operation_id": str(UUID(marker.read_text()))})
+            assert result["attempt"] == 2, result
+            assert result["payload"]["result"]["value"] == "recovered"
+            assert runtime.trial("yara", source="rule ok { condition: true }")["payload"]["route"] == "Match"
+            print("R10: runner restarted, second attempt committed, subsequent trial passed")

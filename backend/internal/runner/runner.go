@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -189,6 +190,20 @@ func Run(ctx context.Context) error {
 	}
 	log.Print("runner ready")
 	var wg sync.WaitGroup
+	wg.Go(func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if c.clean(ctx) != nil || c.cleanupAttempts() != nil {
+					log.Print("runner: maintenance incomplete")
+				}
+			}
+		}
+	})
 	for range 2 {
 		wg.Go(func() {
 			for ctx.Err() == nil {
@@ -207,13 +222,16 @@ func Run(ctx context.Context) error {
 	wg.Wait()
 	return nil
 }
+
+var attemptName = regexp.MustCompile("^attempt-[0-9]{1,10}$")
+
 func (c *client) cleanupAttempts() error {
 	dirs, err := os.ReadDir(c.root)
 	if err != nil {
 		return err
 	}
 	for _, entry := range dirs {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "attempt-") {
+		if !entry.IsDir() || !attemptName.MatchString(entry.Name()) {
 			continue
 		}
 		st, err := entry.Info()
