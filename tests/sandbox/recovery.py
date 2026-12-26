@@ -17,6 +17,19 @@ if __name__ == "__main__":
             rev = runtime.module("import time\ntime.sleep(6)\nreturn 'recovered'")
             task = runtime.post("trials", sha256=runtime.sha, kind="action", revision=rev)
             marker.write_text(task["operation_id"])
+        elif sys.argv[1] == "offline":
+            catalog = runtime.client.get("/api/v1/environments").json()["items"]
+            original = next(row for row in catalog if row["name"] == "Dates")
+            assert original["status"] == "ready"
+            updated = runtime.post("environments", name=original["name"],
+                                   entry_id=original["entry_id"], python="3.13",
+                                   requirements="packaging==24.2")
+            runtime.wait(updated, "runner_unavailable")
+            get_version = lambda key: runtime.client.get("/api/v1/environments/" + key).json()
+            assert get_version(updated["id"])["status"] == "failed"
+            old = get_version(original["id"])
+            assert old["status"] == "ready" and old["manifest"] == original["manifest"]
+            print("R03: offline build failed, previous environment still ready")
         else:
             result = runtime.wait({"operation_id": str(UUID(marker.read_text()))})
             assert result["attempt"] == 2, result

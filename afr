@@ -208,6 +208,10 @@ test_recovery() {
     launch_runner > "$scratch/runner.log" 2>&1
     wait_runner
     stack run --rm --no-deps -T browser python sandbox/recovery.py check
+    kill -TERM "$runner_pid"
+    wait "$runner_pid" || true
+    runner_pid=
+    stack run --rm --no-deps -T browser python sandbox/recovery.py offline
 }
 
 cleanup_suite() {
@@ -217,6 +221,8 @@ cleanup_suite() {
         if [[ -n "${runner_pid:-}" ]]; then
             kill -TERM "$runner_pid" 2>/dev/null || true
             wait "$runner_pid" || true
+        fi
+        if [[ "$kind" == sandbox && "$started" == yes ]]; then
             while read -r tag; do
                 if [[ "$tag" == "$project-env-"*:local ]]; then docker image rm "$tag" || status=1; fi
             done < <(docker image ls --filter "label=afr.owner=$project" --format '{{.Repository}}:{{.Tag}}')

@@ -203,6 +203,17 @@ def test_yara(rt):
     assert rt.trial("yara", source="rule miss { condition: false }")["payload"]["route"] == "Default"
 
 
+def test_yara_deadline(rt):
+    # A finite scan over the same three inert bytes. Limit comes from the
+    # matching adapter (8 s) or the enclosing single-CPU container (15 s).
+    source = """rule bounded {
+        condition:
+            for all i in (1..2000000000) : (uint8(i % filesize) < 128)
+    }"""
+    result = rt.trial("yara", "yara_timeout", source=source)
+    assert "payload" not in result
+
+
 def archive(*items):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

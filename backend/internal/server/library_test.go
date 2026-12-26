@@ -82,11 +82,23 @@ func TestRuleTrials(t *testing.T) {
 	db, c := setup(t)
 	ctx := t.Context()
 	admin := c.login(t, "admin")
-	for _, role := range []string{"editor", "analyst"} {
+	for _, role := range []string{"editor", "analyst", "viewer"} {
 		admin.call(t, 201, "POST", "/users", fmt.Sprintf(`{"login":%q,"role":%q,"password":%q}`, role, role, password))
 	}
 	editor := c.login(t, "editor")
 	analyst := c.login(t, "analyst")
+	viewer := c.login(t, "viewer")
+	viewer.call(t, 403, "POST", "/trials", "{}")
+	draft := editor.call(t, 201, "POST", "/modules", `{"name":"Private","purpose":"action","source":"# private source"}`)
+	for _, other := range []client{editor, analyst, viewer} {
+		other.call(t, 403, "POST", "/modules/"+draft["id"].(string)+"/publish", "")
+		other.call(t, 403, "POST", "/runtimes", `{"name":"new","python":"3.13"}`)
+	}
+	viewer.call(t, 404, "GET", "/modules/"+draft["id"].(string), "")
+	var leaked bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM audit_events a WHERE to_jsonb(a)::text LIKE '%private source%')`).Scan(&leaked); err != nil || leaked {
+		t.Fatal("audit disclosed source", err)
+	}
 	analyst.call(t, 403, "POST", "/rules", "{}")
 	editor.call(t, 403, "POST", "/environments", "{}")
 	src := "rule demo {\r\n condition: true\r\n}\r\n"
