@@ -24,19 +24,6 @@ type Claim struct {
 	Snapshot               json.RawMessage
 }
 
-// Enqueue joins the caller's registration transaction. Once the run has
-// finished, replaying this call cannot recreate its job.
-func Enqueue(ctx context.Context, tx pgx.Tx, runID string) error {
-	tag, err := tx.Exec(ctx, `INSERT INTO jobs(kind,task_key,run_id,attempt)
-        SELECT 'run', run_id::text, run_id, 0 FROM runs
-        WHERE run_id=$1 AND status='queued'
-        ON CONFLICT (kind,task_key) DO NOTHING`, runID)
-	if err == nil && tag.RowsAffected() != 1 {
-		return errors.New("run is not new and queued")
-	}
-	return err
-}
-
 // Acquire returns (nil,nil) if no run is available. A crashed worker's last
 // lease is allowed to expire before the next claimant records exhaustion.
 func Acquire(ctx context.Context, pool *pgxpool.Pool, workerID string) (*Claim, error) {

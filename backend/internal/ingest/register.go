@@ -14,7 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/PythonSharpov/auto_file_research/backend/internal/queue"
+	"github.com/PythonSharpov/auto_file_research/backend/internal/jobstore"
 )
 
 type Problem struct {
@@ -259,7 +259,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, sha, actorID, key string) (string, 
 	if err != nil {
 		return "", err
 	}
-	return id, queue.Enqueue(ctx, tx, id)
+	return id, jobstore.Enqueue(ctx, tx, id)
 }
 
 func (s Service) Reanalyze(ctx context.Context, actorID, sha, key, requestID string) (string, error) {

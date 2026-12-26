@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/PythonSharpov/auto_file_research/backend/internal/jobstore"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func pending(t *testing.T, n int) *pgxpool.Pool {
 			if err != nil {
 				return err
 			}
-			if err = Enqueue(ctx, tx, id); err != nil {
+			if err = jobstore.Enqueue(ctx, tx, id); err != nil {
 				return err
 			}
 		}
