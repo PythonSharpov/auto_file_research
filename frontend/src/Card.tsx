@@ -29,6 +29,7 @@ import {
   when,
 } from "./format";
 import { useCursor, useData } from "./useData";
+import { GraphHistory } from "./GraphHistory";
 
 const parseLabels: Record<string, string> = {
   ok: "Успешно",
@@ -90,21 +91,27 @@ function Analysis({ run }: { run: Run }) {
       <span className="version" title={run.requested_by}>
         Инициатор · <bdi>{actorName(run.requested_by_login)}</bdi>
       </span>
-      <p>Начальный конвейер без действий</p>
-      <span className="version">
-        Версия <code>{run.version}</code>
-      </span>
       {run.error_code && <Notice>{explain(run.error_code)}</Notice>}
-      {run.trace.length > 0 && (
-        <div className="trace">
-          <Flag />
-          Трасса{" "}
-          {run.trace.map((node, index) => (
-            <code key={index} title={node.node_id}>
-              {node.kind}
-            </code>
-          ))}
-        </div>
+      {run.version === "initial-v1" ? (
+        <>
+          <p>Начальный конвейер без действий</p>
+          <span className="version">
+            Версия <code>{run.version}</code>
+          </span>
+          {run.trace.length > 0 && (
+            <div className="trace">
+              <Flag />
+              Трасса{" "}
+              {run.trace.map((node, index) => (
+                <code key={index} title={node.node_id}>
+                  {node.kind}
+                </code>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <GraphHistory run={run} />
       )}
       <details>
         <summary>
