@@ -358,6 +358,374 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/graphs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs"];
+        put?: never;
+        post: operations["post_graphs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_children"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_dependencies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_draft"];
+        put: operations["put_graphs_id_draft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_graphs_id_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_graphs_id_validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_graphs_id_versions_version_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{id}/versions/{version_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_graphs_id_versions_version_id_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups"];
+        put?: never;
+        post: operations["post_groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_children"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_dependencies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_draft"];
+        put: operations["put_groups_id_draft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_groups_id_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_groups_id_validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_groups_id_versions_version_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/keys": {
         parameters: {
             query?: never;
@@ -696,6 +1064,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_previews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/previews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_previews_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rules": {
         parameters: {
             query?: never;
@@ -991,6 +1391,54 @@ export interface paths {
         };
         /** Run */
         get: operations["run_api_v1_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_runs_run_id_results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_runs_run_id_steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/steps/{activation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_runs_run_id_steps_activation_id"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1431,6 +1879,54 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/api/v1/yara/assemble": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_yara_assemble"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/yara/checks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_yara_checks_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/yara/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_yara_paths"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -1469,6 +1965,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActionResult: {
+            /** Format: uuid */
+            activation_id: string;
+            /** Format: uuid */
+            artifact_id: string;
+            kind: string;
+            module_id: string;
+            module_name: string;
+            module_version: number | null;
+            node_id: string;
+            /** Format: uuid */
+            run_id: string;
+            seq: number;
+            value: unknown;
+        };
         /** APIError */
         APIError: {
             /** Code */
@@ -1555,6 +2066,188 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        GraphArea: {
+            height: number;
+            id: string;
+            name: string;
+            width: number;
+            x: number;
+            y: number;
+        };
+        GraphArtifact: {
+            /** Format: uuid */
+            artifact_id: string;
+            depth: number;
+            emit: boolean;
+            format: string;
+            header: unknown;
+            label: string;
+            md5: string;
+            ordinal: number;
+            parent_artifact_id: string | null;
+            producer_activation_id: string | null;
+            /** Format: uuid */
+            run_id: string;
+            sha1: string;
+            sha256: string;
+            size: number;
+        };
+        GraphCard: {
+            active_version_id: string | null;
+            /** Format: uuid */
+            id: string;
+            latest_version_id: string | null;
+            name: string;
+            revision: number;
+        };
+        GraphChild: {
+            incoming: components["schemas"]["GraphEdge"][];
+            node: components["schemas"]["GraphNode"];
+            outgoing: components["schemas"]["GraphEdge"][];
+        };
+        GraphDependency: {
+            entry_id: string;
+            /** Format: uuid */
+            environment?: string;
+            id: string;
+            image?: string;
+            name: string;
+            purpose: string;
+            routes: string[];
+            source: string;
+            version: number;
+        };
+        GraphDocument: {
+            areas: components["schemas"]["GraphArea"][];
+            edges: components["schemas"]["GraphEdge"][];
+            entry_id?: string;
+            graph_id: string;
+            nodes: components["schemas"]["GraphNode"][];
+            ordered_sets: components["schemas"]["OrderedSet"][];
+            outputs?: string[];
+            revision: number;
+            schema_version: string;
+            starts: components["schemas"]["GraphStart"][];
+        };
+        GraphDraft: {
+            document: components["schemas"]["GraphDocument"];
+            /** Format: uuid */
+            id: string;
+            revision: number;
+        };
+        GraphEdge: {
+            from_id: string;
+            id: string;
+            port: string;
+            to_id: string;
+        };
+        GraphHit: {
+            area_id: string;
+            instance_path: string[];
+            kind: string;
+            name: string;
+            node_id: string;
+            page: number;
+        };
+        GraphIssue: {
+            code: string;
+            instance_path: string[];
+            message: string;
+            node_id: string;
+            port: string;
+            row_id: string;
+        };
+        GraphLimits: {
+            activations: number;
+            bytes: number;
+            context_bytes: number;
+            depth: number;
+            group_depth: number;
+            items: number;
+            seconds: number;
+        };
+        GraphNode: {
+            area_id?: string;
+            /** Format: uuid */
+            group_id?: string;
+            id: string;
+            kind: string;
+            module_id?: string;
+            name?: string;
+            outcome?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            policy?: string;
+            port?: string;
+            reason?: string;
+            rule_ids?: string[];
+            x?: number;
+            y?: number;
+        };
+        GraphSnapshot: {
+            groups: {
+                [key: string]: components["schemas"]["GraphDocument"];
+            };
+            library: {
+                [key: string]: components["schemas"]["GraphDependency"];
+            };
+            limits: components["schemas"]["GraphLimits"];
+            root: components["schemas"]["GraphDocument"];
+        };
+        GraphStart: {
+            active: boolean;
+            id: string;
+        };
+        GraphStep: {
+            /** Format: uuid */
+            activation_id: string;
+            /** Format: uuid */
+            artifact_id: string;
+            error_code: string;
+            finished_at: string | null;
+            in_edge_id: string;
+            instance_path: string[];
+            kind: string;
+            module_id: string;
+            module_name: string;
+            module_version: number | null;
+            node_id: string;
+            ordinal: number;
+            output: unknown;
+            parent_activation_id: string | null;
+            port: string;
+            reason: string;
+            /** Format: uuid */
+            run_id: string;
+            seq: number;
+            sha256: string;
+            start_id: string;
+            started_at: string | null;
+            status: string;
+        };
+        GraphVersion: {
+            active: boolean;
+            author: string;
+            document: components["schemas"]["GraphDocument"];
+            /** Format: uuid */
+            id: string;
+            published_at: string;
+            revision: number;
+            snapshot: components["schemas"]["GraphSnapshot"];
+            /** Format: uuid */
+            version_id: string;
+        };
+        GraphVersionInfo: {
+            active: boolean;
+            author: string;
+            /** Format: uuid */
+            id: string;
+            published_at: string;
+            revision: number;
+            /** Format: uuid */
+            version_id: string;
+        };
         /** Key */
         Key: {
             /** Format: date-time */
@@ -1607,12 +2300,42 @@ export interface components {
             revision: string | null;
             status: string;
         };
+        OrderedSet: {
+            conditions: string[];
+            fallback_id: string;
+            from_id: string;
+            id: string;
+            port: string;
+        };
         /** PasswordChange */
         PasswordChange: {
             /** Format: password */
             current_password: string;
             /** Format: password */
             new_password: string;
+        };
+        PathChoice: {
+            area_id: string;
+            edge_id: string;
+            from_id: string;
+            instance_path: string[];
+            port: string;
+        };
+        PathEdge: {
+            edge_id: string;
+            instance_path: string[];
+        };
+        Preview: {
+            error_code: string;
+            graph_id: string;
+            /** Format: uuid */
+            id: string;
+            items: components["schemas"]["GraphStep"][];
+            next_cursor: string | null;
+            preview: boolean;
+            results: components["schemas"]["ActionResult"][];
+            status: string;
+            version: string;
         };
         /** Queue */
         Queue: {
@@ -1637,6 +2360,13 @@ export interface components {
              * @enum {string}
              */
             status: "new" | "duplicate" | "rejected";
+        };
+        ResultPage: {
+            graph_id: string;
+            items: components["schemas"]["ActionResult"][];
+            next_cursor: string | null;
+            preview: boolean;
+            version: string;
         };
         Revision: {
             archived: boolean;
@@ -1765,6 +2495,18 @@ export interface components {
             /** Node Id */
             node_id: string;
         };
+        StepDetail: {
+            artifacts: components["schemas"]["GraphArtifact"][];
+            snapshot: components["schemas"]["GraphSnapshot"];
+            step: components["schemas"]["GraphStep"];
+        };
+        StepPage: {
+            graph_id: string;
+            items: components["schemas"]["GraphStep"][];
+            next_cursor: string | null;
+            preview: boolean;
+            version: string;
+        };
         TrialInput: {
             /** @enum {unknown} */
             kind: "condition" | "action" | "zip" | "zip_recursive" | "yara";
@@ -1843,8 +2585,35 @@ export interface components {
             /** Last Seen */
             last_seen: string | null;
         };
+        YaraSelection: {
+            /** Format: uuid */
+            activation_id?: string;
+            cursor?: number;
+            /** Format: uuid */
+            graph_id?: string;
+            instance_path?: string[];
+            limit?: number;
+            node_id?: string;
+            path?: components["schemas"]["PathEdge"][];
+            revision?: number;
+            /** Format: uuid */
+            run_id?: string;
+            validate?: boolean;
+            /** Format: uuid */
+            version_id?: string;
+        };
     };
-    responses: never;
+    responses: {
+        /** @description Request rejected. Check code and details. */
+        GraphError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["APIError"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -2837,6 +3606,1023 @@ export interface operations {
             };
         };
     };
+    get_graphs: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["GraphCard"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_graphs: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document?: {
+                        [key: string]: unknown;
+                    };
+                    /** Format: uuid */
+                    from_version_id?: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraft"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphCard"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_children: {
+        parameters: {
+            query?: {
+                area_id?: string;
+                cursor?: string;
+                instance_path?: string;
+                limit?: number;
+                revision?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphChild"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_dependencies: {
+        parameters: {
+            query?: {
+                revision?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: string[];
+                        library: string[];
+                        revision: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraft"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    put_graphs_id_draft: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document?: {
+                        [key: string]: unknown;
+                    };
+                    /** Format: uuid */
+                    from_version_id?: string;
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraft"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_find: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                q?: string;
+                revision?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphHit"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_graphs_id_publish: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    group_depth?: number;
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        revision: number;
+                        /** Format: uuid */
+                        version_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_usage: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphVersionInfo"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_graphs_id_validate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        issues: components["schemas"]["GraphIssue"][];
+                        valid: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_versions: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphVersionInfo"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_graphs_id_versions_version_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphVersion"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_graphs_id_versions_version_id_activate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_version_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        version_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["GraphCard"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_groups: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document?: {
+                        [key: string]: unknown;
+                    };
+                    /** Format: uuid */
+                    from_version_id?: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraft"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphCard"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_children: {
+        parameters: {
+            query?: {
+                area_id?: string;
+                cursor?: string;
+                instance_path?: string;
+                limit?: number;
+                revision?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphChild"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_dependencies: {
+        parameters: {
+            query?: {
+                revision?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: string[];
+                        library: string[];
+                        revision: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraft"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    put_groups_id_draft: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document?: {
+                        [key: string]: unknown;
+                    };
+                    /** Format: uuid */
+                    from_version_id?: string;
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraft"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_find: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                q?: string;
+                revision?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphHit"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_groups_id_publish: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    group_depth?: number;
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        revision: number;
+                        /** Format: uuid */
+                        version_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_usage: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                version_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphVersionInfo"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_groups_id_validate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        issues: components["schemas"]["GraphIssue"][];
+                        valid: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_versions: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts?: {
+                            [key: string]: unknown;
+                        };
+                        items: components["schemas"]["GraphVersionInfo"][];
+                        next_cursor: string | null;
+                        revision?: number;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_groups_id_versions_version_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphVersion"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
     listKeys: {
         parameters: {
             query?: never;
@@ -3122,6 +4908,81 @@ export interface operations {
             };
         };
     };
+    post_previews: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    graph_id: string;
+                    revision: number;
+                    sha256: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_previews_id: {
+        parameters: {
+            query?: {
+                artifact_id?: string;
+                cursor?: string;
+                limit?: number;
+                start_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
     run_api_v1_runs__run_id__get: {
         parameters: {
             query?: never;
@@ -3205,6 +5066,104 @@ export interface operations {
                     "application/json": components["schemas"]["APIError"];
                 };
             };
+        };
+    };
+    get_runs_run_id_results: {
+        parameters: {
+            query?: {
+                artifact_id?: string;
+                cursor?: string;
+                limit?: number;
+                start_id?: string;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultPage"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_runs_run_id_steps: {
+        parameters: {
+            query?: {
+                artifact_id?: string;
+                cursor?: string;
+                limit?: number;
+                start_id?: string;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepPage"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_runs_run_id_steps_activation_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activation_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepDetail"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
         };
     };
     status_api_v1_status_get: {
@@ -3557,6 +5516,117 @@ export interface operations {
                     "application/json": components["schemas"]["APIError"];
                 };
             };
+        };
+    };
+    post_yara_assemble: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YaraSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code?: string;
+                        /** Format: uuid */
+                        operation_id?: string;
+                        path: components["schemas"]["PathEdge"][];
+                        text: string;
+                        validation: string;
+                        versions: {
+                            [key: string]: unknown;
+                        }[];
+                        warnings: string[];
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    get_yara_checks_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
+        };
+    };
+    post_yara_paths: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YaraSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        complete: boolean;
+                        next_cursor: number | null;
+                        options: components["schemas"]["PathChoice"][];
+                        path: components["schemas"]["PathEdge"][];
+                    };
+                };
+            };
+            401: components["responses"]["GraphError"];
+            403: components["responses"]["GraphError"];
+            404: components["responses"]["GraphError"];
+            409: components["responses"]["GraphError"];
+            413: components["responses"]["GraphError"];
+            422: components["responses"]["GraphError"];
+            503: components["responses"]["GraphError"];
         };
     };
     live_health_live_get: {

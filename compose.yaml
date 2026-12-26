@@ -54,16 +54,19 @@ services:
       - sh
       - -ec
       - |
-        if [ "$$(stat -c %u /data)" = 0 ]; then
-          chmod 700 /data
-          chown "${AFR_UID:-10001}:${AFR_GID:-10001}" /data
-        fi
-        test "$$(stat -c %u /data)" = "${AFR_UID:-10001}" || {
-          echo "Wrong store UID. Run ./afr as the original Linux user." >&2
-          exit 1
-        }
+        for dir in /data /children; do
+          if [ "$$(stat -c %u "$$dir")" = 0 ]; then
+            chmod 700 "$$dir"
+            chown "${AFR_UID:-10001}:${AFR_GID:-10001}" "$$dir"
+          fi
+          test "$$(stat -c %u "$$dir")" = "${AFR_UID:-10001}" || {
+            echo "Wrong store UID. Run ./afr as the original Linux user." >&2
+            exit 1
+          }
+        done
     volumes:
       - originals:/data
+      - children:/children
 
   migrate:
     <<: *backend
@@ -90,10 +93,14 @@ services:
 
   worker:
     <<: *application
+    environment:
+      <<: *runtime
+      AFR_CHILD_STORE: /children
     command: ["worker"]
     stop_grace_period: 25s
     volumes:
       - originals:/data:ro
+      - children:/children:ro
 
   dispatch:
     <<: *application
@@ -103,8 +110,10 @@ services:
     environment:
       <<: *runtime
       AFR_RUNNER_SECRET: "${AFR_RUNNER_SECRET:?run ./afr setup}"
+      AFR_CHILD_STORE: /children
     volumes:
       - originals:/data:ro
+      - children:/children
 
   watcher:
     <<: *application
@@ -134,3 +143,4 @@ services:
 volumes:
   database:
   originals:
+  children:

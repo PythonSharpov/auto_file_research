@@ -57,7 +57,7 @@ func TestConcurrentSetup(t *testing.T) {
 	if err := migrate.Check(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if got := str(t, db, "SELECT string_agg(version,',' ORDER BY version) FROM schema_migrations"); got != "0001,0002,0003" {
+	if got := str(t, db, "SELECT string_agg(version,',' ORDER BY version) FROM schema_migrations"); got != "0001,0002,0003,0004,0005" {
 		t.Fatal(got)
 	}
 }

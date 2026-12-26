@@ -27,7 +27,8 @@
           "enum": [
             "validate",
             "build",
-            "trial"
+            "trial",
+            "step"
           ]
         },
         "input": {
@@ -197,6 +198,21 @@
                 "bytes"
               ],
               "additionalProperties": false
+            },
+            "original": {
+              "$ref": "#/oneOf/0/properties/input/properties/metadata"
+            },
+            "conditions": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "params": {
+              "type": "object"
+            },
+            "child": {
+              "type": "boolean"
             }
           },
           "required": [

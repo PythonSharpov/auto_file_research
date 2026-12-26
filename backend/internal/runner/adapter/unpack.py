@@ -6,7 +6,7 @@ import struct
 import zipfile
 import zlib
 
-from afr_sdk import ArtifactBatch, Limit
+from afr_sdk import ArtifactBatch, BudgetLimit
 
 
 def read_entry(archive, item, remaining):
@@ -26,7 +26,7 @@ def read_entry(archive, item, remaining):
     if fp.tell() + item.compress_size > archive.start_dir:
         raise ValueError()
     if item.file_size > remaining:
-        raise Limit()
+        raise BudgetLimit()
     if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
         raise ValueError()
     decoder = zlib.decompressobj(-15) if item.compress_type else None
@@ -42,7 +42,7 @@ def read_entry(archive, item, remaining):
             piece = decoder.decompress(block, min(65536, remaining + 1)) if decoder else block
             block = decoder.unconsumed_tail if decoder else b""
             if len(piece) > remaining:
-                raise Limit()
+                raise BudgetLimit()
             remaining -= len(piece)
             crc = zlib.crc32(piece, crc)
             data.write(piece)
@@ -61,7 +61,7 @@ def unpack(sample, recursive):
     def push(stream, parent):
         archive = zipfile.ZipFile(stream)
         if len(archive.filelist) > 100:
-            raise Limit()
+            raise BudgetLimit()
         stack.append((archive, iter(archive.filelist), parent))
 
     push(sample, None)
@@ -80,7 +80,7 @@ def unpack(sample, recursive):
                 or kind not in (0, allowed) or item.external_attr & 0x400):
             raise ValueError()
         if not item.is_dir() and (batch.depths[parent] >= 5 or len(batch.items) >= batch.capacity):
-            raise Limit()
+            raise BudgetLimit()
         data = read_entry(archive, item, batch.remaining)
         if item.is_dir():
             if item.file_size:

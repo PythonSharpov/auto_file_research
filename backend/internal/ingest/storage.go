@@ -22,10 +22,10 @@ import (
 )
 
 type Config struct {
-	Store, Inbox, WatchMode     string
-	MaxFileBytes, MaxBatchBytes int64
-	MaxFiles                    int
-	WatchInterval               time.Duration
+	Store, ChildStore, Inbox, WatchMode string
+	MaxFileBytes, MaxBatchBytes         int64
+	MaxFiles                            int
+	WatchInterval                       time.Duration
 }
 
 type Service struct {

@@ -38,7 +38,11 @@ def main():
                 if inspect.iscoroutinefunction(scope["run"]) or inspect.isgeneratorfunction(scope["run"]):
                     return sdk.send(error_code="invalid_signature")
                 return sdk.send(payload=True)
-            value = scope["run"](SAMPLE, req["metadata"], req["previous_results"])
+            metadata = req["metadata"]
+            if "original" in req:
+                metadata.update(original=req["original"], conditions=req.get("conditions", []),
+                                params=req.get("params", {}))
+            value = scope["run"](SAMPLE, metadata, req["previous_results"] or [])
         except SyntaxError as exc:
             return sdk.send(error_code="syntax_error", line=exc.lineno or 0)
         except (MemoryError, sdk.Limit):
@@ -56,6 +60,8 @@ try:
     main()
 except MemoryError:
     sdk.send(error_code="memory_limit")
+except sdk.BudgetLimit:
+    sdk.send(error_code="budget_limit")
 except sdk.Limit:
     sdk.send(error_code="output_limit")
 except (ValueError, TypeError, RecursionError):

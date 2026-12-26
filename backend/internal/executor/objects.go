@@ -11,11 +11,27 @@ import (
 	"time"
 )
 
+// Each namespace is one real directory immediately below the configured
+// volume. In particular a preview may not follow a link to the run store.
+func checkNamespace(root string) error {
+	st, err := os.Lstat(root)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return ErrInvalid
+	}
+	return nil
+}
+
 // OpenChild takes only a trusted content binding. Callers must resolve it from
 // the active operation and artifact, never directly from a public request.
 func OpenChild(root, key string, size int64) (*os.File, error) {
 	if !objectKey.MatchString(key) || size < 0 || size > MaxBytes {
 		return nil, ErrInvalid
+	}
+	if err := checkNamespace(root); err != nil {
+		return nil, err
 	}
 	path := filepath.Join(root, key)
 	before, err := os.Lstat(path)
@@ -67,6 +83,9 @@ type ObjectReport struct{ Missing, Corrupt, Unused []string }
 // with publication for this namespace.
 func ReconcileChildren(root string, refs map[string]int64, before time.Time, leased func(string) (bool, error)) (ObjectReport, error) {
 	var report ObjectReport
+	if err := checkNamespace(root); err != nil {
+		return report, err
+	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return report, err

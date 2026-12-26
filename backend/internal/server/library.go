@@ -47,9 +47,13 @@ func (a *API) libraryRoutes(add func(string, string, string, bool, endpoint)) {
 func (a *API) mutate(fn change) endpoint {
 	return func(_ http.ResponseWriter, r *http.Request, p principal) (response, error) {
 		var out response
-		data, err := io.ReadAll(io.LimitReader(r.Body, executor.MaxContext+1))
+		limit := executor.MaxContext
+		if strings.HasPrefix(r.URL.Path, prefix+"/graphs") || strings.HasPrefix(r.URL.Path, prefix+"/groups") || strings.HasPrefix(r.URL.Path, prefix+"/yara/") {
+			limit = 8 << 20
+		}
+		data, err := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
 		key, keyErr := requestKey(r, false)
-		if err != nil || len(data) > executor.MaxContext || !utf8.Valid(data) || keyErr != nil {
+		if err != nil || len(data) > limit || !utf8.Valid(data) || keyErr != nil {
 			return out, invalid
 		}
 		if len(data) == 0 {
@@ -100,7 +104,7 @@ func (a *API) mutate(fn change) endpoint {
 			if err != nil {
 				return err
 			}
-			if key != "" {
+			if key != "" && out.status < 400 {
 				_, err = tx.Exec(ctx, `INSERT INTO library_requests VALUES($1,$2,$3,$4,$5)`, p.User.ID, r.URL.Path, key, digest(string(data)), map[string]any{"status": out.status, "data": out.data})
 			}
 			return err

@@ -38,6 +38,7 @@ func number(key string, def, maxValue int64) (int64, error) {
 }
 func settings() (ingest.Config, error) {
 	cfg := ingest.Config{Store: env("AFR_STORE", "/data"), Inbox: env("AFR_INBOX", "/inbox"), WatchMode: env("AFR_WATCH_MODE", "stable")}
+	cfg.ChildStore = os.Getenv("AFR_CHILD_STORE")
 	secs, err := strconv.ParseFloat(env("AFR_WATCH_SECONDS", "2"), 64)
 	if err != nil || !(secs >= 0.001 && secs <= 3600) || (cfg.WatchMode != "ready" && cfg.WatchMode != "stable") {
 		return cfg, errors.New("invalid watcher settings")
@@ -132,6 +133,14 @@ func run(ctx context.Context, cmd string) error {
 		if err != nil {
 			return err
 		}
+		children, err := server.ReconcileArtifacts(ctx, pool, cfg, time.Hour)
+		if err != nil {
+			return err
+		}
+		report.Missing = append(report.Missing, children.Missing...)
+		report.Corrupt = append(report.Corrupt, children.Corrupt...)
+		report.StaleTemps = append(report.StaleTemps, children.StaleTemps...)
+		report.Orphans = append(report.Orphans, children.Orphans...)
 		if err = json.NewEncoder(os.Stdout).Encode(report); err != nil {
 			return err
 		}
@@ -152,7 +161,8 @@ func run(ctx context.Context, cmd string) error {
 			return errors.New("runner secret required")
 		}
 		queue.ServeOperations(ctx, pool, 2)
-		srv := http.Server{Addr: ":8010", Handler: server.Dispatcher(pool, cfg, key), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 60 * time.Second}
+		go server.AuditChildren(ctx, pool, cfg)
+		srv := http.Server{Addr: ":8010", Handler: server.Dispatcher(pool, cfg, key), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 65 * time.Second}
 		go func() { <-ctx.Done(); _ = srv.Close() }()
 		return srv.ListenAndServe()
 	case "api":

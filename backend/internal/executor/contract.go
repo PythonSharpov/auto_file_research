@@ -15,11 +15,13 @@ import (
 const (
 	Schema     = "Executor/v1"
 	MaxContext = 1 << 20
-	MaxResult  = 1 << 20
-	MaxLog     = 64 << 10
-	MaxItems   = 100
-	MaxBytes   = 64 << 20
-	MaxDepth   = 5
+	// Steps also carry a bounded path context, source code and rule sources.
+	MaxStepInput = 4 << 20
+	MaxResult    = 1 << 20
+	MaxLog       = 64 << 10
+	MaxItems     = 100
+	MaxBytes     = 64 << 20
+	MaxDepth     = 5
 )
 
 type Budget struct {
@@ -56,17 +58,21 @@ type Metadata struct {
 	Lineage []json.RawMessage `json:"lineage"`
 }
 type Input struct {
-	Kind     string     `json:"kind"`
-	Source   string     `json:"source,omitempty"`
-	Routes   []string   `json:"routes,omitempty"`
-	Rules    []Rule     `json:"rules,omitempty"`
-	Policy   string     `json:"policy,omitempty"`
-	Image    string     `json:"image,omitempty"`
-	Python   string     `json:"python,omitempty"`
-	Packages []string   `json:"packages,omitempty"`
-	Metadata *Metadata  `json:"metadata,omitempty"`
-	Previous []Previous `json:"previous_results"`
-	Budget   Budget     `json:"used"`
+	Kind       string            `json:"kind"`
+	Source     string            `json:"source,omitempty"`
+	Routes     []string          `json:"routes,omitempty"`
+	Rules      []Rule            `json:"rules,omitempty"`
+	Policy     string            `json:"policy,omitempty"`
+	Image      string            `json:"image,omitempty"`
+	Python     string            `json:"python,omitempty"`
+	Packages   []string          `json:"packages,omitempty"`
+	Metadata   *Metadata         `json:"metadata,omitempty"`
+	Original   *Metadata         `json:"original,omitempty"`
+	Conditions []json.RawMessage `json:"conditions,omitempty"`
+	Params     json.RawMessage   `json:"params,omitempty"`
+	Child      bool              `json:"child,omitempty"`
+	Previous   []Previous        `json:"previous_results"`
+	Budget     Budget            `json:"used"`
 }
 type Assignment struct {
 	Schema    string `json:"schema"`
@@ -106,6 +112,7 @@ func Routes(names []string) bool {
 
 var ErrInvalid = errors.New("invalid_result")
 var ErrLimit = errors.New("output_limit")
+var ErrManifestLimit = errors.New("manifest_limit")
 
 // Decode rejects trailing data, duplicate keys, overflow and excessive depth
 // before the trusted decoder binds a response to a concrete shape.

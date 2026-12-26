@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PythonSharpov/auto_file_research/backend/internal/jobstore"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/testdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,7 +35,7 @@ func pending(t *testing.T, n int) *pgxpool.Pool {
 			if err != nil {
 				return err
 			}
-			if err = Enqueue(ctx, tx, id); err != nil {
+			if err = jobstore.Enqueue(ctx, tx, id); err != nil {
 				return err
 			}
 		}
