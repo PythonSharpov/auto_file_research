@@ -93,6 +93,7 @@ func New(pool *pgxpool.Pool, cfg ingest.Config, origins string, spec []byte) htt
 	add("GET", prefix+"/keys", "viewer", true, a.listKeys)
 	add("POST", prefix+"/keys", "viewer", true, a.createKey)
 	add("DELETE", prefix+"/keys/{id}", "viewer", true, a.revokeKey)
+	a.libraryRoutes(add)
 	add("GET", prefix+"/status", "viewer", false, a.status)
 	add("POST", prefix+"/files", "analyst", false, a.upload)
 	add("GET", prefix+"/files", "viewer", false, a.listFiles)

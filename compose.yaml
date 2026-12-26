@@ -95,6 +95,17 @@ services:
     volumes:
       - originals:/data:ro
 
+  dispatch:
+    <<: *application
+    command: ["dispatch"]
+    ports:
+      - "127.0.0.1:${AFR_RUNNER_PORT:-8010}:8010"
+    environment:
+      <<: *runtime
+      AFR_RUNNER_SECRET: "${AFR_RUNNER_SECRET:?run ./afr setup}"
+    volumes:
+      - originals:/data:ro
+
   watcher:
     <<: *application
     command: ["watcher"]
