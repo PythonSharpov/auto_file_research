@@ -242,6 +242,10 @@
         "payload": {},
         "logs": {
           "type": "string"
+        },
+        "rule_id": {
+          "type": "string",
+          "format": "uuid"
         }
       },
       "required": [
@@ -250,7 +254,31 @@
         "duration_ms",
         "error_code"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "error_code": {
+              "const": ""
+            }
+          },
+          "required": [
+            "payload"
+          ]
+        },
+        {
+          "properties": {
+            "error_code": {
+              "minLength": 1
+            }
+          },
+          "not": {
+            "required": [
+              "payload"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

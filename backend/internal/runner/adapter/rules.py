@@ -18,6 +18,14 @@ def match(req, sample):
         sdk.send(payload=found)
     except yara.TimeoutError:
         sdk.send(error_code="yara_timeout")
-    except yara.Error as exc:
-        line = re.search(r"line\s+(\d+)", str(exc))
-        sdk.send(error_code="yara_syntax", line=int(line[1]) if line else 0)
+    except yara.Error:
+        # Never pass a compiler message containing user-supplied text outside.
+        # If a set fails, identify its entry under the same wall-clock limit.
+        for rule in rules:
+            try:
+                yara.compile(source=rule["source"], includes=False)
+            except yara.Error as exc:
+                line = re.search(r"line\s+(\d+)", str(exc))
+                return sdk.send(error_code="yara_syntax", rule_id=rule["id"],
+                                line=int(line[1]) if line else 0)
+        sdk.send(error_code="yara_syntax")

@@ -83,6 +83,7 @@ type Output struct {
 	Duration int64           `json:"duration_ms"`
 	Error    string          `json:"error_code"`
 	Line     int             `json:"line,omitempty"`
+	RuleID   string          `json:"rule_id,omitempty"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
 	Logs     string          `json:"logs,omitempty"`
 }

@@ -176,5 +176,5 @@ func (c *client) prepare(parent context.Context) error {
 	if err != nil || !imageID.MatchString(c.base) {
 		return errors.New("base image unavailable")
 	}
-	return nil
+	return c.verifyGuard(ctx, dir, c.base)
 }

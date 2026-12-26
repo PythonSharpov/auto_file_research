@@ -83,6 +83,9 @@ func closeOperation(ctx context.Context, tx pgx.Tx, c Claim, code string, result
 		return err
 	}
 	if c.Kind != "trial" {
+		if c.Kind != "build" {
+			manifest = nil
+		}
 		_, err = tx.Exec(ctx, `UPDATE revision_state SET status=CASE WHEN $2='' THEN 'ready' ELSE 'failed' END,
  error_code=$2,manifest=$3 WHERE revision=$1 AND published_at IS NULL`, revision, code, manifest)
 		if err != nil {

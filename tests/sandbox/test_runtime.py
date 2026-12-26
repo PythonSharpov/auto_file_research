@@ -196,7 +196,9 @@ def test_yara(rt):
     ids = [rt.post("rules", name=f"rule{i}", source=rule)["id"] for i in range(2)]
     out = rt.trial("yara", rules=ids, policy="ALL")["payload"]
     assert out["route"] == "Match" and out["matches"] == [{"id": i, "rules": ["demo"]} for i in ids]
-    rt.trial("yara", "yara_syntax", source="rule bad { condition: }")
+    broken = rt.post("rules", name="invalid", source="rule bad { condition: }")["id"]
+    diagnostic = rt.trial("yara", "yara_syntax", rules=[ids[0], broken])
+    assert diagnostic["rule_id"] == broken and "payload" not in diagnostic
     rt.trial("yara", "yara_syntax", source='include "bad.yar"')
     assert rt.trial("yara", source="rule miss { condition: false }")["payload"]["route"] == "Default"
 

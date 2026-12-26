@@ -35,6 +35,7 @@ type Batch struct {
 type FrameResult struct {
 	Error   string          `json:"error_code"`
 	Line    int             `json:"line,omitempty"`
+	RuleID  string          `json:"rule_id,omitempty"`
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
@@ -147,10 +148,6 @@ func VerifyBatch(raw json.RawMessage, children []ingest.Child, used Budget) (jso
 		return nil, ErrLimit
 	}
 	depths := map[string]int{"": used.Depth}
-	var doc map[string]json.RawMessage
-	if json.Unmarshal(raw, &doc) != nil {
-		return nil, ErrInvalid
-	}
 	items := make([]map[string]any, 0, len(children))
 	for i, x := range b.Items {
 		c := children[i]
@@ -171,8 +168,7 @@ func VerifyBatch(raw json.RawMessage, children []ingest.Child, used Budget) (jso
 		}
 		items = append(items, m)
 	}
-	doc["items"], _ = json.Marshal(items)
-	out, err := json.Marshal(doc)
+	out, err := json.Marshal(map[string]any{"schema": b.Schema, "mode": b.Mode, "result": b.Result, "items": items})
 	if len(out) > MaxResult {
 		return nil, ErrLimit
 	}

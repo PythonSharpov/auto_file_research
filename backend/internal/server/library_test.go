@@ -30,6 +30,21 @@ func TestBuildAndVersions(t *testing.T) {
 	if err = queue.CompleteOperation(ctx, db, *task, "", nil, json.RawMessage(`{"image":"test-fixture"}`)); err != nil {
 		t.Fatal(err)
 	}
+	// A failed build on the same entry must not replace the first image.
+	next := admin.call(t, 202, "POST", "/environments", fmt.Sprintf(`{"entry_id":%q,"name":"demo","python":"3.13","requirements":"six==1.17.0"}`, env["entry_id"]))
+	task, err = queue.AcquireOperation(ctx, db, "test")
+	if err != nil || task == nil {
+		t.Fatal(err)
+	}
+	if err = queue.CompleteOperation(ctx, db, *task, "install_failed", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	failed := admin.call(t, 200, "GET", "/environments/"+next["id"].(string), "")
+	original := admin.call(t, 200, "GET", "/environments/"+env["id"].(string), "")
+	if failed["status"] != "failed" || original["status"] != "ready" || original["manifest"].(map[string]any)["image"] != "test-fixture" {
+		t.Fatal("failed build changed ready environment")
+	}
+
 	src := "def run(file_path, metadata, previous_results):\r\n    return True\r\n"
 	create := fmt.Sprintf(`{"purpose":"condition","name":"demo","environment":%q,"source":%q}`, env["id"], src)
 	first := admin.call(t, 201, "POST", "/modules", create, "Idempotency-Key", "v1")

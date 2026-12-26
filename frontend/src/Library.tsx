@@ -57,6 +57,8 @@ const errorNames: Record<string, string> = {
   runner_unavailable: "Диспетчер недоступен. Проверьте запуск ./afr runner.",
   invalid_result: "Формат результата не соответствует назначению модуля.",
   invalid_zip: "Архив повреждён или содержит неподдерживаемые записи.",
+  yara_timeout: "Проверка YARA превысила лимит времени.",
+  isolation_unavailable: "Не удалось подтвердить ограничения контейнера.",
   syntax_error: "Синтаксическая ошибка Python.",
   yara_syntax: "Ошибка компиляции YARA.",
   timeout: "Превышено время выполнения.",
@@ -124,6 +126,12 @@ function Result({ op, stop }: { op: Operation; stop: () => void }) {
       {op.error_code && (
         <p className="runtime-error">
           {errorNames[op.error_code]} {op.error_code}
+          {op.result?.rule_id && (
+            <span>
+              {" "}
+              · Версия YARA <code>{op.result.rule_id}</code>
+            </span>
+          )}
           {op.result?.line ? " · строка " + op.result.line : ""}
         </p>
       )}

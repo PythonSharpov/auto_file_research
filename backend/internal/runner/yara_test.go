@@ -6,6 +6,11 @@ import (
 	"testing"
 )
 
+func TestDeadlines(t *testing.T) {
+	if deadlineError("yara") != "yara_timeout" || deadlineError("action") != "timeout" {
+		t.Fatal("timeout misclassified")
+	}
+}
 func TestNamespaces(t *testing.T) {
 	for _, policy := range []string{"ANY", "ALL"} {
 		in := executor.Input{Policy: policy, Rules: []executor.Rule{{ID: "a"}, {ID: "b"}}}

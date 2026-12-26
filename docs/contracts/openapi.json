@@ -1182,6 +1182,10 @@
                   "payload": {},
                   "logs": {
                     "type": "string"
+                  },
+                  "rule_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [

@@ -1600,6 +1600,8 @@ export interface components {
                 line?: number;
                 logs?: string;
                 payload?: unknown;
+                /** Format: uuid */
+                rule_id?: string;
                 schema: string;
             } | null;
             revision: string | null;

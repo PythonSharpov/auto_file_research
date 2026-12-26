@@ -133,6 +133,39 @@ func writeInput(dir, name string, b []byte) error {
 	return os.Chmod(dst, 0444)
 }
 
+// Run the trusted bootstrap with a stricter PID cap than it expects.
+// No user source or sample is present. Success here would mean that the
+// in-container guard no longer detects an incorrect resource policy.
+func (d docker) verifyGuard(parent context.Context, dir, image string) error {
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+	defer cancel()
+	name := d.project + "-job-" + uuid.NewString()
+	defer d.remove(name)
+	args := d.args(name, dir, image, "probe.py", normal, false)
+	for i, flag := range args {
+		if flag == "--pids-limit" {
+			args[i+1] = "16"
+			break
+		}
+	}
+	if _, err := command(ctx, args...); err != nil {
+		return errors.New("guard test could not create container")
+	}
+	_, _ = command(ctx, "start", "-a", name)
+	state, err := command(ctx, "inspect", "-f", "{{.State.ExitCode}}", name)
+	if err != nil || state != "78" {
+		return errors.New("isolation guard did not reject a mismatched PID limit")
+	}
+	return nil
+}
+
+func deadlineError(kind string) string {
+	if kind == "yara" {
+		return "yara_timeout"
+	}
+	return "timeout"
+}
+
 // run streams stdout directly into the frame parser. An invalid frame stops
 // the container even if the child is still filling its pipe.
 func (d docker) run(parent context.Context, dir, image, script string, p profile, in executor.Input) executor.Output {
@@ -161,10 +194,7 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 	}
 	waitErr := cmd.Wait()
 	if ctx.Err() != nil {
-		if in.Kind == "yara" {
-			return fail("yara_timeout")
-		}
-		return fail("timeout")
+		return fail(deadlineError(in.Kind))
 	}
 	state, err := command(ctx, "inspect", "-f", "{{.State.OOMKilled}} {{.State.ExitCode}}", name)
 	if err != nil {
@@ -185,6 +215,20 @@ func (d docker) run(parent context.Context, dir, image, script string, p profile
 	out := executor.Output{Line: frame.Line, Logs: strings.ToValidUTF8(strings.ReplaceAll(logs.String(), "\x00", ""), "?")}
 	if frame.Line < 0 || frame.Line > executor.MaxContext || frame.Error != "" && len(frame.Payload) != 0 {
 		return fail("invalid_result")
+	}
+	if frame.RuleID != "" {
+		if in.Kind != "yara" || frame.Error != "yara_syntax" {
+			return fail("invalid_result")
+		}
+		for _, r := range in.Rules {
+			if r.ID == frame.RuleID {
+				out.RuleID = r.ID
+				break
+			}
+		}
+		if out.RuleID == "" {
+			return fail("invalid_result")
+		}
 	}
 	if frame.Error != "" {
 		switch frame.Error {
