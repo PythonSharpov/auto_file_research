@@ -1,0 +1,28 @@
+{
+  "schema_version": "Graph/v1",
+  "starts": [
+    {"id":"main","active":true}
+  ],
+  "nodes": [
+    {"id":"main","kind":"Start","name":"main","x":0,"y":0},
+    {"id":"alpha","kind":"YaraCondition","name":"alpha","policy":"ANY","rule_ids":["$A"],"x":0,"y":140},
+    {"id":"beta","kind":"YaraCondition","name":"beta","policy":"ANY","rule_ids":["$B"],"x":0,"y":280},
+    {"id":"resultA","kind":"End","name":"resultA","outcome":"success","x":240,"y":140},
+    {"id":"resultB","kind":"End","name":"resultB","outcome":"success","x":240,"y":280},
+    {"id":"skip","kind":"End","name":"skip","outcome":"success","x":0,"y":420},
+    {"id":"bad","kind":"End","name":"bad","outcome":"failure","x":480,"y":280}
+  ],
+  "edges": [
+    {"id":"main-Next","from_id":"main","port":"Next","to_id":"alpha"},
+    {"id":"alpha-Match","from_id":"alpha","port":"Match","to_id":"resultA"},
+    {"id":"alpha-Default","from_id":"alpha","port":"Default","to_id":"beta"},
+    {"id":"alpha-Error","from_id":"alpha","port":"Error","to_id":"bad"},
+    {"id":"beta-Match","from_id":"beta","port":"Match","to_id":"resultB"},
+    {"id":"beta-Default","from_id":"beta","port":"Default","to_id":"skip"},
+    {"id":"beta-Error","from_id":"beta","port":"Error","to_id":"bad"}
+  ],
+  "ordered_sets": [
+    {"id":"list","from_id":"main","port":"Next","conditions":["alpha","beta"],"fallback_id":"skip"}
+  ],
+  "areas": []
+}

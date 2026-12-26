@@ -1,0 +1,34 @@
+{
+  "schema_version": "Graph/v1",
+  "starts": [
+    {"id":"one","active":true},
+    {"id":"two","active":true},
+    {"id":"off","active":false}
+  ],
+  "nodes": [
+    {"id":"one","kind":"Start","name":"one","x":0,"y":0},
+    {"id":"two","kind":"Start","name":"two","x":240,"y":0},
+    {"id":"off","kind":"Start","name":"off","x":480,"y":0},
+    {"id":"split","kind":"Action","name":"split","module_id":"$split","x":0,"y":140},
+    {"id":"jump","kind":"Jump","name":"jump","x":240,"y":140},
+    {"id":"join","kind":"Merge","name":"join","area_id":"shared","x":240,"y":280},
+    {"id":"read","kind":"Action","name":"read","module_id":"$inspect","area_id":"shared","x":240,"y":420},
+    {"id":"bad","kind":"End","name":"bad","outcome":"failure","x":0,"y":560},
+    {"id":"done","kind":"End","name":"done","outcome":"success","x":240,"y":560}
+  ],
+  "edges": [
+    {"id":"one-Next","from_id":"one","port":"Next","to_id":"split"},
+    {"id":"two-Next","from_id":"two","port":"Next","to_id":"jump"},
+    {"id":"off-Next","from_id":"off","port":"Next","to_id":"bad"},
+    {"id":"jump-Next","from_id":"jump","port":"Next","to_id":"join"},
+    {"id":"split-Next","from_id":"split","port":"Next","to_id":"join"},
+    {"id":"split-Error","from_id":"split","port":"Error","to_id":"bad"},
+    {"id":"join-Next","from_id":"join","port":"Next","to_id":"read"},
+    {"id":"read-Next","from_id":"read","port":"Next","to_id":"done"},
+    {"id":"read-Error","from_id":"read","port":"Error","to_id":"bad"}
+  ],
+  "ordered_sets": [],
+  "areas": [
+    {"id":"shared","name":"Вывод","x":220,"y":260,"width":260,"height":280}
+  ]
+}

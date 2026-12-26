@@ -18,7 +18,7 @@ done
 
 fail() { printf 'afr: %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|runner|check|verify|test {ingest|sandbox|e2e|all}'
+    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|runner|check|verify|test {ingest|sandbox|engine|e2e|all}'
 
 }
 
@@ -222,7 +222,7 @@ cleanup_suite() {
             kill -TERM "$runner_pid" 2>/dev/null || true
             wait "$runner_pid" || true
         fi
-        if [[ "$kind" == sandbox && "$started" == yes ]]; then
+        if [[ ( "$kind" == sandbox || "$kind" == engine ) && "$started" == yes ]]; then
             while read -r tag; do
                 if [[ "$tag" == "$project-env-"*:local ]]; then docker image rm "$tag" || status=1; fi
             done < <(docker image ls --filter "label=afr.owner=$project" --format '{{.Repository}}:{{.Tag}}')
@@ -265,7 +265,7 @@ suite() (
     case "$kind" in
         check) stack build api go-check web-check ;;
         ingest) stack build api go-check ;;
-        e2e|sandbox) stack build api web browser ;;
+        e2e|sandbox|engine) stack build api web browser ;;
     esac
     prepare_database
     case "$kind" in
@@ -277,16 +277,16 @@ suite() (
         ingest)
             stack run --rm --no-deps -T go-check go test -count=1 -race -v ./...
             ;;
-        e2e|sandbox)
+        e2e|sandbox|engine)
             printf '%s\n' "$AFR_TEST_PASSWORD" | stack run --rm --no-deps -T api admin-create
             start_services
-            if [[ "$kind" == sandbox ]]; then
+            if [[ "$kind" == sandbox || "$kind" == engine ]]; then
                 build_runner
                 export XDG_CACHE_HOME="$scratch/cache"
                 launch_runner > "$scratch/runner.log" 2>&1
                 wait_runner
-                stack run --rm --no-deps -T browser python -m pytest -ra -p no:cacheprovider sandbox
-                test_recovery
+                stack run --rm --no-deps -T browser python -m pytest -ra -p no:cacheprovider "$kind"
+                if [[ "$kind" == sandbox ]]; then test_recovery; fi
             else
                 stack run --rm --no-deps -T browser
             fi
@@ -297,10 +297,10 @@ suite() (
 case "${1:-}" in
     -h|--help|help) usage; exit 0 ;;
     test)
-        [[ $# == 2 ]] || fail 'Specify one suite: ingest, sandbox, e2e, all.'
+        [[ $# == 2 ]] || fail 'Specify one suite: ingest, sandbox, engine, e2e, all.'
         case "$2" in
-            ingest|sandbox|e2e|all) ;;
-            *) fail 'Unavailable suite. Supported suites: ingest, sandbox, e2e and all.' ;;
+            ingest|sandbox|engine|e2e|all) ;;
+            *) fail 'Unavailable suite. Supported suites: ingest, sandbox, engine, e2e and all.' ;;
         esac
         ;;
     admin) [[ $# == 2 && ( "$2" == create || "$2" == recover ) ]] || fail 'Use admin create or admin recover.' ;;
@@ -355,12 +355,13 @@ case "$1" in
         stack run --rm --no-deps -T worker reconcile
         ;;
     check) suite check ;;
-    verify) suite check; suite ingest; suite sandbox; suite e2e ;;
+    verify) suite check; suite ingest; suite sandbox; suite engine; suite e2e ;;
     test)
         if [[ "$2" == all ]]; then
-            echo 'Implemented suites: ingest, sandbox, e2e'
+            echo 'Implemented suites: ingest, sandbox, engine, e2e'
             suite ingest
             suite sandbox
+            suite engine
             suite e2e
         else
             suite "$2"

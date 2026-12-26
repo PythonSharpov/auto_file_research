@@ -1,0 +1,50 @@
+{
+  "config": [
+    [
+      "main",
+      "first",
+      "both",
+      "again",
+      "extract",
+      "describe",
+      "done"
+    ]
+  ],
+  "fork": [
+    [
+      "one",
+      "split",
+      "join",
+      "read",
+      "done"
+    ],
+    [
+      "one",
+      "split",
+      "join",
+      "read",
+      "done"
+    ],
+    [
+      "two",
+      "jump",
+      "join",
+      "read",
+      "done"
+    ]
+  ],
+  "priority": [
+    [
+      "main",
+      "alpha",
+      "resultA"
+    ]
+  ],
+  "reversed": [
+    [
+      "main",
+      "beta",
+      "resultB"
+    ]
+  ]
+}

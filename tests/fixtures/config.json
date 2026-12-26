@@ -1,0 +1,38 @@
+{
+  "schema_version": "Graph/v1",
+  "starts": [
+    {"id":"main","active":true},
+    {"id":"off","active":false}
+  ],
+  "nodes": [
+    {"id":"main","kind":"Start","name":"main","x":0,"y":0},
+    {"id":"first","kind":"YaraCondition","name":"first","policy":"ANY","rule_ids":["$A"],"x":0,"y":140},
+    {"id":"both","kind":"YaraCondition","name":"both","policy":"ALL","rule_ids":["$B","$C"],"x":0,"y":280},
+    {"id":"again","kind":"YaraCondition","name":"again","policy":"ANY","rule_ids":["$A"],"x":0,"y":420},
+    {"id":"extract","kind":"Action","name":"extract","module_id":"$config","params":{"build":1701},"x":0,"y":560},
+    {"id":"describe","kind":"Action","name":"describe","module_id":"$message","x":0,"y":700},
+    {"id":"done","kind":"End","name":"done","outcome":"success","x":0,"y":840},
+    {"id":"skip","kind":"End","name":"skip","outcome":"success","x":240,"y":420},
+    {"id":"bad","kind":"End","name":"bad","outcome":"failure","x":480,"y":560},
+    {"id":"off","kind":"Start","name":"off","x":-240,"y":700}
+  ],
+  "edges": [
+    {"id":"main-Next","from_id":"main","port":"Next","to_id":"first"},
+    {"id":"first-Match","from_id":"first","port":"Match","to_id":"both"},
+    {"id":"first-Default","from_id":"first","port":"Default","to_id":"skip"},
+    {"id":"first-Error","from_id":"first","port":"Error","to_id":"bad"},
+    {"id":"both-Match","from_id":"both","port":"Match","to_id":"again"},
+    {"id":"both-Default","from_id":"both","port":"Default","to_id":"skip"},
+    {"id":"both-Error","from_id":"both","port":"Error","to_id":"bad"},
+    {"id":"again-Match","from_id":"again","port":"Match","to_id":"extract"},
+    {"id":"again-Default","from_id":"again","port":"Default","to_id":"skip"},
+    {"id":"again-Error","from_id":"again","port":"Error","to_id":"bad"},
+    {"id":"extract-Next","from_id":"extract","port":"Next","to_id":"describe"},
+    {"id":"extract-Error","from_id":"extract","port":"Error","to_id":"bad"},
+    {"id":"describe-Next","from_id":"describe","port":"Next","to_id":"done"},
+    {"id":"describe-Error","from_id":"describe","port":"Error","to_id":"bad"},
+    {"id":"off-Next","from_id":"off","port":"Next","to_id":"done"}
+  ],
+  "ordered_sets": [],
+  "areas": []
+}
