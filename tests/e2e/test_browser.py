@@ -42,6 +42,7 @@ def login(page: Page, username: str, password: str):
     page.get_by_label("Логин", exact=True).fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти").click()
+    page.get_by_role("link", name="Архив", exact=True).click()
     expect(page.get_by_role("heading", name="Архив файлов")).to_be_visible(
         timeout=15000
     )
@@ -315,7 +316,7 @@ def test_g06_g11_g16_access_roles_and_upload_attribution(page: Page, browser):
                 == role
             )
 
-        viewer.goto("/")
+        viewer.goto("/#/archive")
         viewer.locator("input[type=file]").set_input_files(sample("второй.bin", data))
         expect(viewer.get_by_text("Дубликат", exact=True)).to_be_visible()
         viewer.get_by_role("link", name="Открыть").click()

@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, Flag, RotateCw } from "lucide-react";
 import {
   api,
   messageOf,
+  request,
   requestKey,
   type ArchiveFile,
   type Run,
@@ -78,7 +79,17 @@ function Metadata({ file }: { file: ArchiveFile }) {
   );
 }
 
-function Analysis({ run }: { run: Run }) {
+function Analysis({
+  run,
+  csrf,
+  initialOpen,
+  activationId,
+}: {
+  run: Run;
+  csrf?: string;
+  initialOpen?: boolean;
+  activationId?: string;
+}) {
   return (
     <li className="run">
       <div className="row">
@@ -111,7 +122,12 @@ function Analysis({ run }: { run: Run }) {
           )}
         </>
       ) : (
-        <GraphHistory run={run} />
+        <GraphHistory
+          run={run}
+          csrf={csrf}
+          initialOpen={initialOpen}
+          activationId={activationId}
+        />
       )}
       <details>
         <summary>
@@ -134,6 +150,45 @@ function Analysis({ run }: { run: Run }) {
 
 function shouldPoll({ file, runs }: { file: ArchiveFile; runs: RunPage }) {
   return pending(file.latest_run) || runs.items.some(pending);
+}
+
+function LinkedRun({
+  sha,
+  id,
+  csrf,
+  activationId,
+}: {
+  sha: string;
+  id: string;
+  csrf?: string;
+  activationId?: string;
+}) {
+  const load = useCallback(
+    (signal: AbortSignal) => request<Run>("/runs/" + id, { signal }),
+    [id],
+  );
+  const { data, loading, error, refresh } = useData(load, pending);
+  if (error)
+    return (
+      <li>
+        <Notice retry={refresh}>{error}</Notice>
+      </li>
+    );
+  if (loading || !data)
+    return (
+      <li>
+        <Loading />
+      </li>
+    );
+  if (data.sha256 !== sha)
+    return (
+      <li>
+        <Notice>Указанный запуск относится к другому файлу.</Notice>
+      </li>
+    );
+  return (
+    <Analysis run={data} csrf={csrf} initialOpen activationId={activationId} />
+  );
 }
 
 const channels: Record<UploadItem["channel"], string> = {
@@ -192,7 +247,19 @@ function Uploads({ sha }: { sha: string }) {
   );
 }
 
-export function Card({ sha, csrf }: { sha: string; csrf?: string }) {
+export function Card({
+  sha,
+  csrf,
+  canAnalyze = Boolean(csrf),
+  runId,
+  activationId,
+}: {
+  sha: string;
+  csrf?: string;
+  canAnalyze?: boolean;
+  runId?: string;
+  activationId?: string;
+}) {
   const nav = useCursor();
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -211,7 +278,7 @@ export function Card({ sha, csrf }: { sha: string; csrf?: string }) {
   const [issue, setIssue] = useState("");
 
   async function submit() {
-    if (submitting || !csrf) return;
+    if (submitting || !csrf || !canAnalyze) return;
     setSubmitting(true);
     setIssue("");
     key.current ??= requestKey();
@@ -230,7 +297,7 @@ export function Card({ sha, csrf }: { sha: string; csrf?: string }) {
 
   return (
     <main className="wrap">
-      <a className="back" href="#/">
+      <a className="back" href="#/archive">
         <ArrowLeft />К архиву
       </a>
       {error && <Notice retry={refresh}>{error}</Notice>}
@@ -244,7 +311,7 @@ export function Card({ sha, csrf }: { sha: string; csrf?: string }) {
                 <bdi>{data.file.name}</bdi>
               </h1>
             </div>
-            {csrf && (
+            {csrf && canAnalyze && (
               <button
                 className="primary"
                 disabled={
@@ -274,14 +341,32 @@ export function Card({ sha, csrf }: { sha: string; csrf?: string }) {
               )}
               {data.runs.items.length === 0 && <p>Запуски ещё не созданы.</p>}
               <ul>
+                {runId &&
+                  !data.runs.items.some((run) => run.run_id === runId) && (
+                    <LinkedRun
+                      key={runId}
+                      sha={sha}
+                      id={runId}
+                      csrf={csrf}
+                      activationId={activationId}
+                    />
+                  )}
                 {data.runs.items.map((run) => (
-                  <Analysis key={run.run_id} run={run} />
+                  <Analysis
+                    key={run.run_id}
+                    run={run}
+                    csrf={csrf}
+                    initialOpen={run.run_id === runId}
+                    activationId={
+                      run.run_id === runId ? activationId : undefined
+                    }
+                  />
                 ))}
               </ul>
               <Pagination nav={nav} next={data.runs.next_cursor} />
             </section>
           </div>
-          {dialog && csrf && (
+          {dialog && csrf && canAnalyze && (
             <Modal
               title="Повторить анализ?"
               onClose={() => setDialog(false)}

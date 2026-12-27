@@ -19,7 +19,7 @@ import type { useCursor } from "./useData";
 
 export function Brand() {
   return (
-    <a className="brand" href="#/" aria-label="AFR — архив файлов">
+    <a className="brand" href="#/" aria-label="AFR — конвейер">
       <img src="/mark.svg" alt="" width={38} height={38} />
       AFR
     </a>
