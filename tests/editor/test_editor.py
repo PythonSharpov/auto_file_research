@@ -139,12 +139,16 @@ def test_e15_stale_tab_keeps_its_local_edits(page, admin_api):
     duplicate.goto(browser_path)
 
     for tab, value in [(page, "Серверная правка"), (duplicate, "Локальная правка")]:
-        canvas_title(tab, "Начало").click()
+        # Use the keyboard-accessible start list even when Chromium defers canvas measurement.
+        tab.bring_to_front()
+        tab.get_by_role("button", name="Начало Включён").click()
         tab.get_by_label("Имя узла", exact=True).fill(value)
 
+    page.bring_to_front()
     saved = expect_draft_write(
         page, ident, 200, page.get_by_role("button", name="Сохранить", exact=True).click
     )
+    duplicate.bring_to_front()
     conflict = expect_draft_write(
         duplicate, ident, 409, duplicate.get_by_role("button", name="Сохранить", exact=True).click
     )
