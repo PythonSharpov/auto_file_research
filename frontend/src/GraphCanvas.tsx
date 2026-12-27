@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -6,6 +6,7 @@ import {
   MiniMap,
   Position,
   ReactFlow,
+  useUpdateNodeInternals,
   type Connection,
   type Edge,
   type Node,
@@ -58,7 +59,21 @@ type FlowStep = Node<StepData, "step">;
 type FlowArea = Node<AreaData, "area">;
 type FlowNode = FlowStep | FlowArea;
 
-function StepNode({ data }: NodeProps<FlowStep>) {
+function StepNode({ id, data }: NodeProps<FlowStep>) {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const previousPorts = useRef(data.ports);
+  useEffect(() => {
+    // A new group or module can rename a port without resizing the node.
+    const previous = previousPorts.current;
+    if (
+      previous.length !== data.ports.length ||
+      data.ports.some((port, index) => port !== previous[index])
+    ) {
+      previousPorts.current = data.ports;
+      updateNodeInternals(id);
+    }
+  }, [data.ports, id, updateNodeInternals]);
+
   return (
     <div className={`graph-step ${data.traced ? "traced" : ""}`}>
       {data.kind !== "Start" && (
@@ -165,6 +180,9 @@ export function GraphCanvas({
 }: Props) {
   const [flow, setFlow] = useState<ReactFlowInstance<FlowNode, Edge>>();
   const [positions, setPositions] = useState<Record<string, XYPosition>>({});
+  const [measurements, setMeasurements] = useState(
+    () => new Map<string, NonNullable<FlowNode["measured"]>>(),
+  );
   const visibility = useMemo(
     () => branchVisibility(document, instancePath, folded, groups),
     [document, instancePath, folded, groups],
@@ -216,6 +234,7 @@ export function GraphCanvas({
       return {
         id,
         type: "area",
+        measured: measurements.get(id),
         selected: area.id === selectedArea,
         position: positions[id] ?? { x: area.x, y: area.y },
         style: {
@@ -241,6 +260,7 @@ export function GraphCanvas({
       steps.push({
         id: node.id,
         type: "step",
+        measured: measurements.get(node.id),
         position: positions[node.id] ?? { x: node.x ?? 0, y: node.y ?? 0 },
         parentId: parent ? areaFlowId(parent) : undefined,
         selected: selectedIds.has(node.id),
@@ -268,6 +288,7 @@ export function GraphCanvas({
     visibility,
     selectedIds,
     positions,
+    measurements,
     connections,
     tracedNodes,
     editable,
@@ -296,6 +317,18 @@ export function GraphCanvas({
   }, [center, flow]);
 
   const change: OnNodesChange<FlowNode> = (changes) => {
+    // Controlled nodes must retain React Flow's measurements across renders.
+    // Keep them local to this canvas, outside the document and its undo history.
+    const sizes = changes.getByType("dimensions");
+    if (sizes.length) {
+      setMeasurements((prior) => {
+        const next = new Map(prior);
+        for (const { id, dimensions } of sizes) {
+          if (dimensions) next.set(id, dimensions);
+        }
+        return next;
+      });
+    }
     const moved = changes
       .getByType("position")
       .filter((change) => change.position);

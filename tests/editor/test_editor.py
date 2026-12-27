@@ -234,10 +234,13 @@ def test_keyboard_move_survives_undo_save_and_reload(page, admin_api):
     graph = admin_api.draft(graph_document())
     page.goto(f"/#/graphs/{graph}")
     node = canvas_node(page, "start")
+    save = page.get_by_role("button", name="Сохранить", exact=True)
+    expect(node).to_be_visible()
+    expect(page.locator(".react-flow__edge")).to_have_count(1)
+    expect(save).to_be_disabled()
     node.click()
     before = node.evaluate("element => element.style.transform")
     node.press("ArrowRight")
-    save = page.get_by_role("button", name="Сохранить", exact=True)
     expect(save).to_be_enabled()
     after = node.evaluate("element => element.style.transform")
     assert before != after
@@ -271,6 +274,10 @@ def test_new_group_version_preserves_edits_made_while_loading(page, admin_api):
     group["nodes"][0]["name"] = "Обновлённый переход"
     admin_api.call("PUT", f"groups/{group_id}/draft", {"revision": 1, "document": group})
     second = admin_api.post(f"groups/{group_id}/publish", revision=2)["version_id"]
+    group["outputs"] = ["exit"]
+    group["nodes"][1]["port"] = "exit"
+    admin_api.call("PUT", f"groups/{group_id}/draft", {"revision": 2, "document": group})
+    third = admin_api.post(f"groups/{group_id}/publish", revision=3)["version_id"]
     doc = graph_document()
     doc["nodes"][1]["x"] = 520
     doc["nodes"].append({
@@ -304,3 +311,18 @@ def test_new_group_version_preserves_edits_made_while_loading(page, admin_api):
     assert (call["name"], call["group_id"]) == ("Новое имя", second)
     assert saved["document"]["edges"] == doc["edges"]
     assert admin_api.get(f"graphs/{graph}/draft") == saved
+
+    # A renamed port can occupy exactly the same space as the previous one.
+    edges = page.locator(".react-flow__edge")
+    expect(edges).to_have_count(2)
+    page.once("dialog", lambda dialog: dialog.accept())
+    select.select_option(third)
+    page.get_by_role("button", name="Удалить связь", exact=True).click()
+    expect(edges).to_have_count(1)
+    page.get_by_label("Цель exit", exact=True).select_option("end")
+    expect(edges).to_have_count(2)
+    updated = expect_draft_write(
+        page, graph, 200, page.get_by_role("button", name="Сохранить", exact=True).click
+    )
+    outgoing = [edge for edge in updated["document"]["edges"] if edge["from_id"] == "call"]
+    assert [(edge["port"], edge["to_id"]) for edge in outgoing] == [("exit", "end")]
