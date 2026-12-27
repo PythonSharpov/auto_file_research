@@ -1020,11 +1020,14 @@ function GraphWorkspace({
     value: string,
     type: "group" | "module",
   ) {
-    const next = {
-      ...item,
-      ...(type === "group" ? { group_id: value } : { module_id: value }),
-    };
     const docs = type === "group" && value ? await getGroup(value) : groups;
+    if (!open.current) return;
+    // Loading a version can overlap edits to this call. Change only its dependency.
+    const latest = current.current.nodes.find((node) => node.id === item.id);
+    if (!latest || latest.kind !== item.kind) return;
+    const field = type === "group" ? "group_id" : "module_id";
+    if (latest[field] !== item[field]) return;
+    const next = { ...latest, [field]: value };
     const validPorts = nodePorts(
       next,
       library[next.module_id ?? ""]?.routes,

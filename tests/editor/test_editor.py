@@ -228,3 +228,79 @@ def test_e16_roles_agree_with_api(role, admin_api, signed_in):
     assert result.status == (200 if role == "editor" else 403)
     denied = page.request.post(f"{api_path}/publish", headers=headers, data={"revision": 1})
     assert denied.status == 403
+
+
+def test_keyboard_move_survives_undo_save_and_reload(page, admin_api):
+    graph = admin_api.draft(graph_document())
+    page.goto(f"/#/graphs/{graph}")
+    node = canvas_node(page, "start")
+    node.click()
+    before = node.evaluate("element => element.style.transform")
+    node.press("ArrowRight")
+    save = page.get_by_role("button", name="Сохранить", exact=True)
+    expect(save).to_be_enabled()
+    after = node.evaluate("element => element.style.transform")
+    assert before != after
+    page.get_by_role("button", name="Отменить правку", exact=True).click()
+    expect(save).to_be_disabled()
+    assert node.evaluate("element => element.style.transform") == before
+    page.get_by_role("button", name="Повторить правку", exact=True).click()
+    saved = expect_draft_write(page, graph, 200, save.click)
+    start = next(item for item in saved["document"]["nodes"] if item["id"] == "start")
+    assert start["x"] > 0 and start["y"] == 0
+    expect(save).to_be_disabled()
+    page.reload()
+    expect(node).to_be_visible()
+    assert node.evaluate("element => element.style.transform") == after
+    assert admin_api.get(f"graphs/{graph}/draft") == saved
+
+
+def test_new_group_version_preserves_edits_made_while_loading(page, admin_api):
+    group = {
+        "schema_version": "Graph/v1",
+        "starts": [],
+        "entry_id": "j",
+        "outputs": ["done"],
+        "nodes": [
+            {"id": "j", "kind": "Jump", "name": "Переход"},
+            {"id": "out", "kind": "Return", "port": "done"},
+        ],
+        "edges": [{"id": "inside", "from_id": "j", "port": "Next", "to_id": "out"}],
+    }
+    group_id, first = admin_api.publish(group, "groups")
+    group["nodes"][0]["name"] = "Обновлённый переход"
+    admin_api.call("PUT", f"groups/{group_id}/draft", {"revision": 1, "document": group})
+    second = admin_api.post(f"groups/{group_id}/publish", revision=2)["version_id"]
+    doc = graph_document()
+    doc["nodes"][1]["x"] = 520
+    doc["nodes"].append({
+        "id": "call", "kind": "Group", "group_id": first, "name": "Вызов", "x": 260, "y": 0,
+    })
+    doc["edges"][0]["to_id"] = "call"
+    doc["edges"].append({"id": "tail", "from_id": "call", "port": "done", "to_id": "end"})
+    graph = admin_api.draft(doc)
+    page.goto(f"/#/graphs/{graph}")
+    canvas_node(page, "call").click()
+    select = page.get_by_role("combobox", name="Версия группы")
+    expect(page.get_by_label("Цель done", exact=True)).to_have_value("end")
+    name = page.get_by_label("Имя узла", exact=True)
+    # Hold the response to the actual request until a later local edit has been made.
+    pending = []
+    url = f"**/groups/{group_id}/versions/{second}"
+    page.route(url, lambda route: pending.append(route), times=1)
+    with page.expect_request(url):
+        select.select_option(second)
+    name.fill("Новое имя")
+    route, = pending
+    response = route.fetch()
+    assert response.ok
+    route.fulfill(response=response)
+    expect(select).to_have_value(second)
+    expect(name).to_have_value("Новое имя")
+    saved = expect_draft_write(
+        page, graph, 200, page.get_by_role("button", name="Сохранить", exact=True).click
+    )
+    call = next(item for item in saved["document"]["nodes"] if item["id"] == "call")
+    assert (call["name"], call["group_id"]) == ("Новое имя", second)
+    assert saved["document"]["edges"] == doc["edges"]
+    assert admin_api.get(f"graphs/{graph}/draft") == saved

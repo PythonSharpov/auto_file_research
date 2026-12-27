@@ -300,10 +300,21 @@ export function GraphCanvas({
       .getByType("position")
       .filter((change) => change.position);
     if (moved.length && editable) {
+      // Arrow keys and the end of a drag both emit a final position.
+      // Keep intermediate drag frames out of the draft and its undo history.
+      const finished: CanvasPosition[] = [];
+      for (const { id, position, dragging } of moved) {
+        if (dragging || !position) continue;
+        const area = id.startsWith("area/");
+        finished.push({ id: area ? id.slice(5) : id, area, position });
+      }
+      if (finished.length) onPosition(finished);
       setPositions((prior) => {
         const next = { ...prior };
-        for (const change of moved)
-          if (change.position) next[change.id] = change.position;
+        for (const { id, position, dragging } of moved) {
+          if (dragging && position) next[id] = position;
+          else delete next[id];
+        }
         return next;
       });
     }
@@ -340,16 +351,6 @@ export function GraphCanvas({
           if (node.type === "area") onSelectArea(node.id.slice(5));
           else if (!event.shiftKey && !event.ctrlKey && !event.metaKey)
             onSelect([node.id]);
-        }}
-        onNodeDragStop={(_, node, dragged) => {
-          onPosition(
-            (dragged.length ? dragged : [node]).map((item) => ({
-              id: item.type === "area" ? item.id.slice(5) : item.id,
-              area: item.type === "area",
-              position: item.position,
-            })),
-          );
-          setPositions({});
         }}
         onPaneClick={() => onSelect([])}
         onEdgeClick={(_, edge) => onEdge(edge.id)}
