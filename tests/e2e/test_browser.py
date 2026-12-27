@@ -42,6 +42,7 @@ def login(page: Page, username: str, password: str):
     page.get_by_label("Логин", exact=True).fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти").click()
+    page.get_by_role("link", name="Архив", exact=True).click()
     expect(page.get_by_role("heading", name="Архив файлов")).to_be_visible(
         timeout=15000
     )
