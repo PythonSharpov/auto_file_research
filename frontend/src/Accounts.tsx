@@ -200,7 +200,7 @@ function EditUser({
 
 function Back() {
   return (
-    <a className="back" href="#/">
+    <a className="back" href="#/archive">
       <ArrowLeft />К архиву
     </a>
   );

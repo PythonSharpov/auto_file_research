@@ -316,7 +316,7 @@ def test_g06_g11_g16_access_roles_and_upload_attribution(page: Page, browser):
                 == role
             )
 
-        viewer.goto("/")
+        viewer.goto("/#/archive")
         viewer.locator("input[type=file]").set_input_files(sample("второй.bin", data))
         expect(viewer.get_by_text("Дубликат", exact=True)).to_be_visible()
         viewer.get_by_role("link", name="Открыть").click()

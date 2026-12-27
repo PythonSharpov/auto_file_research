@@ -192,19 +192,37 @@ export default function GraphEditor({
           : graphReads.cards("groups", signal),
       ]);
       const items = categories[0];
-      const card = id
+      const activeId =
+        !id && category === "graphs" ? items[0]?.active_version_id : null;
+      let card = id
         ? (items.find((item) => item.id === id) ??
           (await graphReads.card(documentPath(category, id), signal)))
-        : (items.find(
-            (item) =>
-              item.latest_version_id &&
-              item.latest_version_id === item.active_version_id,
-          ) ?? items[0]);
+        : items[0];
+      if (activeId) {
+        const latest = items.find(
+          (item) => item.latest_version_id === activeId,
+        );
+        if (latest) card = latest;
+        else {
+          // An older version can be restored while a newer publication exists.
+          for (const candidate of items) {
+            if (!candidate.latest_version_id) continue;
+            const list = await graphReads.versions(
+              documentPath(category, candidate.id),
+              signal,
+            );
+            if (list.some((item) => item.version_id === activeId)) {
+              card = candidate;
+              break;
+            }
+          }
+        }
+      }
       const selected = card
         ? await loadDocument(
             category,
             card,
-            version,
+            version ?? activeId ?? undefined,
             !id && category === "graphs",
             canEdit,
             signal,
@@ -1106,27 +1124,18 @@ function GraphWorkspace({
   }) {
     let activeDocument = current.current;
     let docs = groups;
-    const opened: string[] = [];
+    const opened = new Set<string>();
     for (const groupNode of location.instance_path) {
       const candidate = activeDocument.nodes.find(
         (item) => item.id === groupNode,
       );
-      if (
-        !candidate?.group_id ||
-        visitedGroup(
-          opened,
-          groupNode,
-          candidate.group_id,
-          docs,
-          current.current,
-        )
-      )
+      if (!candidate?.group_id || opened.has(candidate.group_id))
         throw new Error("Путь найденного вхождения изменился.");
       if (!docs[candidate.group_id])
         docs = { ...docs, ...(await getGroup(candidate.group_id)) };
       const group = docs[candidate.group_id];
       if (!group) throw new Error("Нельзя открыть вложенную версию группы.");
-      opened.push(groupNode);
+      opened.add(candidate.group_id);
       activeDocument = group;
     }
     const found = activeDocument.nodes.find(
@@ -1741,6 +1750,19 @@ function GraphWorkspace({
                     document.nodes.find((item) => item.id === target)?.area_id,
                   )
                 }
+                onFocusEdge={(edgeId) => {
+                  const edge = document.edges.find(
+                    (item) => item.id === edgeId,
+                  );
+                  if (edge)
+                    focusNode(
+                      edge.from_id,
+                      view.path,
+                      document.nodes.find((item) => item.id === edge.from_id)
+                        ?.area_id,
+                      edge.port,
+                    );
+                }}
                 dependencies={library}
               />
               {category === "graphs" &&
@@ -1997,21 +2019,4 @@ function GraphWorkspace({
       )}
     </>
   );
-}
-
-function visitedGroup(
-  path: string[],
-  node: string,
-  version: string,
-  docs: Record<string, GraphDocument>,
-  root: GraphDocument,
-) {
-  let document = root;
-  for (const id of path) {
-    const current = document.nodes.find((item) => item.id === id);
-    if (current?.group_id === version) return true;
-    if (!current?.group_id || !docs[current.group_id]) return false;
-    document = docs[current.group_id]!;
-  }
-  return !node;
 }

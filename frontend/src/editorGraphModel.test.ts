@@ -215,7 +215,10 @@ it("counts a common hidden tail once per source with two folded exits", () => {
       edge("default", "scan", "tail", "Default"),
     ],
   );
-  const folded = new Set([instanceKey([], "match"), instanceKey([], "default")]);
+  const folded = new Set([
+    instanceKey([], "match"),
+    instanceKey([], "default"),
+  ]);
   const visibility = branchVisibility(document, [], folded);
   expect(visibility.hiddenByEdge.get("match")?.nodes).toBe(1);
   expect(visibility.hiddenByEdge.get("default")?.nodes).toBe(1);

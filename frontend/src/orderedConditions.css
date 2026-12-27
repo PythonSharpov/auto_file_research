@@ -51,10 +51,9 @@
 .condition-row {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 90px minmax(130px, 1fr) minmax(150px, 1fr) minmax(
-      220px,
-      2fr
-    ) 98px;
+  grid-template-columns:
+    90px minmax(130px, 1fr) minmax(150px, 1fr) minmax(220px, 2fr)
+    98px;
   min-width: 700px;
   align-items: center;
   padding: 0 8px;

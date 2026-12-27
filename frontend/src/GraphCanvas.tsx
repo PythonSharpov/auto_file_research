@@ -46,7 +46,12 @@ type StepData = {
   traced: boolean;
   connectable: boolean;
   ports: string[];
-  folded: number;
+  folded?: {
+    nodes: number;
+    rules: number;
+    conditions: number;
+    actions: number;
+  };
 };
 type AreaData = { title: string; hidden: number };
 type FlowStep = Node<StepData, "step">;
@@ -66,7 +71,12 @@ function StepNode({ data }: NodeProps<FlowStep>) {
       <small>{kindLabels[data.kind] ?? data.kind}</small>
       <strong>{data.title}</strong>
       {data.kind === "Start" && !data.active && <small>Выключен</small>}
-      {data.folded > 0 && <small>Скрыто по ветви · {data.folded}</small>}
+      {data.folded && (
+        <small>
+          Скрыто узлов · {data.folded.nodes}, правил · {data.folded.rules},
+          условий · {data.folded.conditions}, действий · {data.folded.actions}
+        </small>
+      )}
       <div className="graph-step-ports">
         {data.ports.map((port) => (
           <div className={`graph-port ${portClass(port)}`} key={port}>
@@ -246,7 +256,7 @@ export function GraphCanvas({
             library[node.module_id ?? ""]?.routes,
             groups[node.group_id ?? ""]?.outputs,
           ),
-          folded: connections.folds.get(node.id)?.nodes ?? 0,
+          folded: connections.folds.get(node.id),
         },
       });
     }
