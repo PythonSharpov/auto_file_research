@@ -10,13 +10,16 @@ import { Health } from "./Health";
 import { Login } from "./Login";
 import { Profile, Users } from "./Accounts";
 
+import GraphEditor, { graphDestination } from "./GraphEditor";
 const Library = lazy(() => import("./Library"));
 export function App() {
   const [session, setSession] = useState<Session | null>();
   const [issue, setIssue] = useState("");
   const [route, setRoute] = useState(location.hash);
   const library = /^#\/(modules|rules|environments)$/.exec(route)?.[1];
-  const sha = /^#\/files\/([a-f0-9]{64})$/.exec(route)?.[1];
+  const sha = /^#\/files\/([a-f0-9]{64})$/.exec(route.split("?")[0] ?? "")?.[1];
+  const query = new URLSearchParams(route.split("?")[1]);
+  const graph = graphDestination(route);
   useEffect(() => {
     const controller = new AbortController();
     api
@@ -168,7 +171,8 @@ export function App() {
       <nav className="library-nav" aria-label="Разделы">
         <div className="wrap">
           {Object.entries({
-            "/": "Архив",
+            "/": "Конвейер",
+            "/archive": "Архив",
             "/modules": "Модули",
             "/rules": "Правила",
             "/environments": "Окружения",
@@ -177,7 +181,7 @@ export function App() {
               key={url}
               href={"#" + url}
               aria-current={
-                (library ? "/" + library : "/") === url &&
+                (library ? "/" + library : graph ? "/" : "/archive") === url &&
                 !["#/users", "#/profile"].includes(route)
                   ? "page"
                   : undefined
@@ -209,11 +213,24 @@ export function App() {
         ) : (
           <main className="wrap">
             <Notice>Управление пользователями доступно администратору.</Notice>
-            <a href="#/">К архиву</a>
+            <a href="#/archive">К архиву</a>
           </main>
         )
       ) : sha ? (
-        <Card sha={sha} key={sha} csrf={intakeToken} />
+        <Card
+          sha={sha}
+          key={route}
+          csrf={session.csrf_token}
+          canAnalyze={!!intakeToken}
+          runId={query.get("run") ?? undefined}
+          activationId={query.get("step") ?? undefined}
+        />
+      ) : graph ? (
+        <GraphEditor
+          key={route + session.user.id + session.user.role}
+          destination={graph}
+          session={session}
+        />
       ) : (
         <Archive csrf={intakeToken} />
       )}

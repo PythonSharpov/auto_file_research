@@ -1,0 +1,118 @@
+dialog:has(.editor-dialog-content) {
+  box-sizing: border-box;
+  width: min(840px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(12px, 3vw, 26px);
+}
+
+.editor-dialog-content {
+  overflow-wrap: anywhere;
+}
+
+.editor-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 16px;
+}
+
+.editor-dialog-actions label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.editor-conflict-groups,
+.editor-preview-steps,
+.editor-dialog-samples {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.editor-conflict-groups,
+.editor-dialog-samples {
+  padding: 8px 12px;
+}
+
+.editor-dialog-samples {
+  min-width: 0;
+  margin-inline: 0;
+}
+
+.editor-conflict-groups > details + details,
+.editor-preview-steps li + li {
+  border-top: 1px solid var(--line);
+}
+
+.editor-dialog-content summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+
+.editor-conflict-list {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+
+.editor-conflict-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.editor-conflict-values section {
+  min-width: 0;
+}
+
+.editor-dialog-value {
+  box-sizing: border-box;
+  overflow: auto;
+  max-height: 260px;
+  border-radius: 6px;
+  background: #f5f7fb;
+  padding: 8px;
+  white-space: pre-wrap;
+}
+
+.editor-dialog-samples ul {
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  list-style: none;
+}
+
+.editor-dialog-samples label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 2px;
+  cursor: pointer;
+}
+
+.editor-dialog-samples code {
+  display: block;
+  color: var(--muted);
+}
+
+.editor-preview-status > p {
+  margin: 8px 0;
+}
+
+.editor-preview-steps {
+  padding-block: 4px;
+  padding-inline: 36px 12px;
+}
+
+.editor-preview-steps dl {
+  display: grid;
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.editor-preview-steps dd {
+  margin: 0;
+}

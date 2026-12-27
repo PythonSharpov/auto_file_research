@@ -5,6 +5,18 @@
 .graph-history button {
   overflow-wrap: anywhere;
 }
+.step-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.step-detail,
+.step-name,
+.step-file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .graph-history .plain {
   font-size: 13px;
 }
@@ -118,7 +130,8 @@
 .action-value {
   padding: 12px 0 6px;
 }
-.graph-timeline pre {
+.step-detail > pre,
+.action-value > pre {
   background: #18213c;
   color: #f0f3ff;
   white-space: pre-wrap;

@@ -1,0 +1,56 @@
+.yara-path {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.yara-path > p,
+.yara-path h3 {
+  margin: 0;
+}
+.yara-path pre {
+  overflow: auto;
+  max-height: 45vh;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--light);
+  white-space: pre;
+  user-select: text;
+}
+.yara-path .actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.yara-route summary,
+.yara-path details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.yara-route ol,
+.yara-path details ol {
+  margin: 8px 0;
+  padding-inline-start: 24px;
+}
+.yara-choices {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: 8px;
+  list-style: none;
+}
+.yara-choices button {
+  display: grid;
+  width: 100%;
+  justify-items: start;
+  gap: 2px;
+  text-align: left;
+}
+.yara-choices small {
+  color: var(--muted);
+}
+.yara-confirm label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

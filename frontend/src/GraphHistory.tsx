@@ -11,6 +11,7 @@ import { Loading, Notice, Pagination, Refresh } from "./common";
 import { explain, pending, sizeOf, statusLabel, when } from "./format";
 import type { components } from "./schema";
 import { useCursor, useData } from "./useData";
+import { YaraPathDialog } from "./YaraPathDialog";
 import "./graphHistory.css";
 
 type Schema = components["schemas"];
@@ -40,21 +41,86 @@ function parentLabel(
 }
 
 function Value({ value }: { value: unknown }) {
+  const [characters, setCharacters] = useState(8192);
+  const text =
+    typeof value === "string" ? value : JSON.stringify(value, null, 2);
   return (
-    <pre>
-      {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
-    </pre>
+    <>
+      <pre>{text?.slice(0, characters)}</pre>
+      {text && text.length > characters && (
+        <button
+          className="plain"
+          onClick={() => setCharacters(characters + 8192)}
+        >
+          Показать ещё · {characters.toLocaleString("ru-RU")} из{" "}
+          {text.length.toLocaleString("ru-RU")} символов
+        </button>
+      )}
+    </>
   );
+}
+
+function graphLink(run: Run, graphId: string, activation?: string) {
+  const query = new URLSearchParams({ run: run.run_id });
+  if (activation) query.set("step", activation);
+  return `#/graphs/${graphId}/versions/${run.version}?${query}`;
+}
+
+function stepDuration(step: Schema["GraphStep"]) {
+  if (!step.started_at || !step.finished_at) return "—";
+  const ms = Date.parse(step.finished_at) - Date.parse(step.started_at);
+  return Number.isFinite(ms) && ms >= 0
+    ? ms.toLocaleString("ru-RU") + " мс"
+    : "—";
 }
 
 function Details({
   run,
   activation,
+  csrf,
   onFilter,
 }: {
   run: Run;
   activation: string;
+  csrf?: string;
   onFilter: Filter;
+}) {
+  const [ancestors, setAncestors] = useState<string[]>([]);
+  const current = ancestors.at(-1) ?? activation;
+  return (
+    <div className="step-detail">
+      {ancestors.length > 0 && (
+        <button
+          className="plain"
+          onClick={() => setAncestors(ancestors.slice(0, -1))}
+        >
+          Вернуться к дочернему шагу
+        </button>
+      )}
+      <StepBody
+        key={current}
+        run={run}
+        activation={current}
+        csrf={csrf}
+        onFilter={onFilter}
+        onParent={(parent) => setAncestors([...ancestors, parent])}
+      />
+    </div>
+  );
+}
+
+function StepBody({
+  run,
+  activation,
+  csrf,
+  onFilter,
+  onParent,
+}: {
+  run: Run;
+  activation: string;
+  csrf?: string;
+  onFilter: Filter;
+  onParent: (activation: string) => void;
 }) {
   const load = useCallback(
     (signal: AbortSignal) =>
@@ -67,11 +133,24 @@ function Details({
   const poll = useCallback(() => live, [live]);
   const { data, loading, error, refresh } = useData(load, poll);
   const step = data?.step;
+  const [yara, setYara] = useState(false);
+  const terminal =
+    step?.finished_at &&
+    (step.status === "succeeded" || step.status === "failed") &&
+    (step.kind === "End" ||
+      (step.kind === "Action" && step.reason === "empty_output"));
+  const actionMode =
+    step?.kind === "Action" &&
+    step.output &&
+    typeof step.output === "object" &&
+    "mode" in step.output
+      ? step.output.mode
+      : undefined;
   return (
-    <div className="step-detail">
+    <>
       {error && <Notice retry={refresh}>{error}</Notice>}
       {loading && !data && <Loading />}
-      {step && (
+      {data && step && (
         <>
           {step.error_code && (
             <Notice warning>{explain(step.error_code)}</Notice>
@@ -84,6 +163,14 @@ function Details({
             </p>
           )}
           <dl className="pairs">
+            <dt>Узел</dt>
+            <dd>
+              <bdi>{step.node_id}</bdi> · {kinds[step.kind] ?? step.kind}
+            </dd>
+            <dt>Старт</dt>
+            <dd>
+              <bdi>{step.start_id}</bdi>
+            </dd>
             <dt>Активация</dt>
             <dd>
               <code>{step.activation_id}</code>
@@ -92,7 +179,15 @@ function Details({
               <>
                 <dt>Родитель</dt>
                 <dd>
-                  <code>{step.parent_activation_id}</code>
+                  <button
+                    className="plain"
+                    onClick={() =>
+                      step.parent_activation_id &&
+                      onParent(step.parent_activation_id)
+                    }
+                  >
+                    Открыть шаг <code>{id(step.parent_activation_id)}</code>
+                  </button>
                 </dd>
               </>
             )}
@@ -110,6 +205,14 @@ function Details({
                 <dd>{step.instance_path.join(" / ")}</dd>
               </>
             )}
+            {step.port && (
+              <>
+                <dt>Выход</dt>
+                <dd>
+                  <code>{step.port}</code>
+                </dd>
+              </>
+            )}
             {step.module_id && (
               <>
                 <dt>Модуль</dt>
@@ -123,7 +226,24 @@ function Details({
             <dd>{when(step.started_at)}</dd>
             <dt>Окончание</dt>
             <dd>{when(step.finished_at)}</dd>
+            <dt>Длительность</dt>
+            <dd>{stepDuration(step)}</dd>
           </dl>
+          {actionMode === "keep" && (
+            <p>Действие передало тот же входной файл.</p>
+          )}
+          {actionMode === "replace" && (
+            <p>
+              Действие заменило вход. Выданных файлов ·{" "}
+              {
+                data.artifacts.filter(
+                  (artifact) =>
+                    artifact.producer_activation_id === activation &&
+                    artifact.emit,
+                ).length
+              }
+            </p>
+          )}
           {step.output != null && (
             <>
               <strong>Ответ узла</strong>
@@ -145,7 +265,12 @@ function Details({
               <code>SHA-256 · {file.sha256}</code>
               <div className="subtle">ID {file.artifact_id}</div>
               {file.parent_artifact_id && (
-                <div className="subtle">Из {file.parent_artifact_id}</div>
+                <div className="subtle">
+                  Родитель · {file.parent_artifact_id}
+                  <br />
+                  Глубина распаковки · {file.depth} · номер вложения{" "}
+                  {file.ordinal + 1}
+                </div>
               )}
               <button
                 className="plain"
@@ -161,9 +286,37 @@ function Details({
           >
             Только старт «{step.start_id}»
           </button>
+          <div className="step-links">
+            {data.snapshot.root.graph_id && (
+              <a
+                className="version"
+                href={graphLink(run, data.snapshot.root.graph_id, activation)}
+              >
+                Открыть шаг на схеме <ExternalLink />
+              </a>
+            )}
+            {csrf && terminal && (
+              <button
+                className="outline"
+                type="button"
+                onClick={() => setYara(true)}
+              >
+                Собрать YARA до корня
+              </button>
+            )}
+          </div>
+          {csrf && yara && (
+            <YaraPathDialog
+              csrf={csrf}
+              selection={{ run_id: run.run_id, activation_id: activation }}
+              snapshot={data.snapshot}
+              startId={step.start_id}
+              onClose={() => setYara(false)}
+            />
+          )}
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -171,15 +324,19 @@ function Timeline({
   run,
   results,
   scope,
+  csrf,
+  activationId,
   onFilter,
 }: {
   run: Run;
   results: boolean;
   scope: Scope;
+  csrf?: string;
+  activationId?: string;
   onFilter: Filter;
 }) {
   const nav = useCursor();
-  const [selected, select] = useState("");
+  const [selected, select] = useState(activationId ?? "");
   const endpoint = results ? "results" : "steps";
   const query = new URLSearchParams({
     limit: "15",
@@ -199,14 +356,22 @@ function Timeline({
     <>
       <div className="row">
         {data?.graph_id && (
-          <a
-            className="version"
-            href={`/api/v1/graphs/${data.graph_id}/versions/${run.version}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Версия графа <code>{id(run.version)}</code> <ExternalLink />
-          </a>
+          <div className="step-links">
+            <a
+              className="version"
+              href={`/api/v1/graphs/${data.graph_id}/versions/${run.version}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Версия графа <code>{id(run.version)}</code> <ExternalLink />
+            </a>
+            <a
+              className="version"
+              href={graphLink(run, data.graph_id, selected)}
+            >
+              Открыть схему <ExternalLink />
+            </a>
+          </div>
         )}
         <Refresh onClick={refresh} busy={loading} />
       </div>
@@ -285,8 +450,10 @@ function Timeline({
                   )}
                   {expanded && (
                     <Details
+                      key={selected}
                       run={run}
                       activation={selected}
+                      csrf={csrf}
                       onFilter={onFilter}
                     />
                   )}
@@ -294,6 +461,16 @@ function Timeline({
               );
             })}
           </ol>
+          {selected &&
+            !data.items.some((item) => item.activation_id === selected) && (
+              <Details
+                key={selected}
+                run={run}
+                activation={selected}
+                csrf={csrf}
+                onFilter={onFilter}
+              />
+            )}
           <Pagination nav={nav} next={data.next_cursor} />
         </>
       )}
@@ -301,10 +478,24 @@ function Timeline({
   );
 }
 
-export function GraphHistory({ run }: { run: Run }) {
-  const [open, setOpen] = useState(false);
+export function GraphHistory({
+  run,
+  csrf,
+  initialOpen = false,
+  activationId,
+}: {
+  run: Run;
+  csrf?: string;
+  initialOpen?: boolean;
+  activationId?: string;
+}) {
+  const [open, setOpen] = useState(initialOpen);
   const [results, setResults] = useState(false);
   const [scope, setScope] = useState<Scope>({});
+  const initialActivation =
+    !scope.start_id && !scope.artifact_id && !results
+      ? activationId
+      : undefined;
   return (
     <div className="graph-history">
       <button
@@ -345,10 +536,12 @@ export function GraphHistory({ run }: { run: Run }) {
             </button>
           )}
           <Timeline
-            key={JSON.stringify([scope, results])}
+            key={JSON.stringify([scope, results, initialActivation])}
             run={run}
             results={results}
             scope={scope}
+            csrf={csrf}
+            activationId={initialActivation}
             onFilter={setScope}
           />
         </>

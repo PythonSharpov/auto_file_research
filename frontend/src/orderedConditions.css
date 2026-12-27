@@ -1,0 +1,129 @@
+.conditions-dialog {
+  box-sizing: border-box;
+  width: min(1050px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(12px, 3vw, 24px);
+}
+
+.conditions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.conditions-dialog > header {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.conditions-dialog p {
+  margin: 6px 0 12px;
+}
+
+.conditions-toolbar label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+
+.conditions-toolbar input[type="number"] {
+  width: 90px;
+}
+
+.conditions-viewport {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.conditions-viewport:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.condition-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 90px minmax(130px, 1fr) minmax(150px, 1fr) minmax(
+      220px,
+      2fr
+    ) 98px;
+  min-width: 700px;
+  align-items: center;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.condition-row > span {
+  min-width: 0;
+  padding-inline: 5px;
+}
+
+.condition-row small {
+  display: block;
+  color: var(--muted);
+}
+
+.condition-row input {
+  margin-right: 8px;
+}
+
+.condition-row button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.condition-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 36px;
+  font-weight: 650;
+  background: #f5f7fb;
+}
+
+.condition-picked {
+  box-shadow: inset 3px 0 var(--blue);
+  background: var(--light);
+}
+
+.condition-ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.condition-arrows {
+  display: flex;
+  gap: 4px;
+}
+
+.condition-arrows button {
+  min-width: 34px;
+  padding-inline: 6px;
+}
+
+.conditions-error {
+  color: var(--red);
+}
+
+.conditions-preview {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.conditions-preview ul {
+  max-height: 180px;
+  overflow: auto;
+  padding-inline-start: 28px;
+}
