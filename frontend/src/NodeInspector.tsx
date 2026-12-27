@@ -67,7 +67,7 @@ export function NodeInspector({
   const [query, setQuery] = useState("");
   const [rule, setRule] = useState("");
   const [createPort, setCreatePort] = useState("");
-  const [newKind, setNewKind] = useState("End");
+  const [newKind, setNewKind] = useState(document.entry_id ? "Return" : "End");
   const [params, setParams] = useState<string>();
   const [paramError, setParamError] = useState("");
   const incoming = document.edges.filter((edge) => edge.to_id === node.id);
@@ -79,9 +79,11 @@ export function NodeInspector({
   const module = choices.find((item) => item.id === node.module_id);
   const grouped =
     document.starts.length === 0 && document.entry_id !== undefined;
+  const byId = new Map(document.nodes.map((item) => [item.id, item]));
+  const areas = new Map(document.areas.map((item) => [item.id, item]));
   const targetName = (id: string) => {
-    const target = document.nodes.find((item) => item.id === id);
-    const area = document.areas.find((item) => item.id === target?.area_id);
+    const target = byId.get(id);
+    const area = areas.get(target?.area_id ?? "");
     return target ? `${titleOf(target)} · ${area?.name ?? "без области"}` : id;
   };
   const targets = document.nodes.filter((item) => {

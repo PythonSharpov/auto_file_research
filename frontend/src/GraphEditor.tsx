@@ -247,7 +247,25 @@ export default function GraphEditor({
     setBusy(true);
     setError("");
     try {
-      const created = await writes.create(category, name);
+      const start = newNode("Start", 0);
+      const created = await writes.create(
+        category,
+        name,
+        category === "groups"
+          ? undefined
+          : {
+              document: {
+                graph_id: "",
+                schema_version: "Graph/v1",
+                revision: 0,
+                starts: [{ id: start.id, active: true }],
+                nodes: [start],
+                edges: [],
+                areas: [],
+                ordered_sets: [],
+              },
+            },
+      );
       location.hash = graphHash(category, created.id);
       setCreate(false);
     } catch (cause) {
@@ -319,7 +337,7 @@ export default function GraphEditor({
           <div className="graph-empty">
             {category === "groups"
               ? "Здесь будут переиспользуемые группы."
-              : "Доступных графов пока нет."}{" "}
+              : "Первый граф может создать редактор или администратор."}{" "}
             {canEdit && "Создайте первый черновик, чтобы собрать схему."}
           </div>
         )
@@ -447,6 +465,7 @@ function GraphWorkspace({
   const [baseline, setBaseline] = useState(initial.document);
   const [draft, setDraft] = useState(initial.document);
   const current = useRef(draft);
+  const [redo, setRedo] = useState<GraphDocument[]>([]);
   const [undo, setUndo] = useState<GraphDocument[]>([]);
   const [active, setActive] = useState(initial.card.active_version_id);
   const [versions, setVersions] = useState(initial.list);
@@ -698,6 +717,8 @@ function GraphWorkspace({
     if (!editable || next === current.current) return;
     const previous = current.current;
     setUndo((prior) => [...prior.slice(-39), previous]);
+    setRedo([]);
+    setIssues([]);
     current.current = next;
     dirtyNow.current = true;
     setDraft(next);
@@ -708,9 +729,22 @@ function GraphWorkspace({
   function undoEdit() {
     const previous = undo.at(-1);
     if (!previous) return;
+    setRedo((prior) => [...prior, draft]);
+    setIssues([]);
     current.current = previous;
     setDraft(previous);
     setUndo((prior) => prior.slice(0, -1));
+    setYara(undefined);
+  }
+
+  function redoEdit() {
+    const next = redo.at(-1);
+    if (!next) return;
+    setUndo((prior) => [...prior, draft]);
+    setRedo((prior) => prior.slice(0, -1));
+    setIssues([]);
+    current.current = next;
+    setDraft(next);
     setYara(undefined);
   }
 
@@ -743,6 +777,7 @@ function GraphWorkspace({
     setConflict(undefined);
     setIssues([]);
     setUndo([]);
+    setRedo([]);
     setYara(undefined);
     dirtyNow.current = false;
   }
@@ -804,8 +839,34 @@ function GraphWorkspace({
     focusPort = "",
   ) {
     setLastView(view);
+    const local = resolveInstance(
+      current.current,
+      groups,
+      destinationPath,
+    ).document;
+    const reopen = new Set<string>();
+    if (local && view.folded.length) {
+      const byTarget = new Map<string, GraphDocument["edges"]>();
+      for (const edge of local.edges) {
+        const list = byTarget.get(edge.to_id) ?? [];
+        list.push(edge);
+        byTarget.set(edge.to_id, list);
+      }
+      const pending = [idToFind];
+      const seen = new Set<string>();
+      while (pending.length) {
+        const child = pending.pop()!;
+        if (seen.has(child)) continue;
+        seen.add(child);
+        for (const edge of byTarget.get(child) ?? []) {
+          reopen.add(instanceKey(destinationPath, edge.id));
+          pending.push(edge.from_id);
+        }
+      }
+    }
     setView((prior) => ({
       ...prior,
+      folded: prior.folded.filter((key) => !reopen.has(key)),
       path: destinationPath,
       selected: [idToFind],
       area: "",
@@ -1237,6 +1298,13 @@ function GraphWorkspace({
                 onClick={undoEdit}
               >
                 Отменить правку
+              </button>
+              <button
+                className="outline"
+                disabled={!redo.length || busy}
+                onClick={redoEdit}
+              >
+                Повторить правку
               </button>
               <button
                 className="outline"
