@@ -1,0 +1,91 @@
+.archive-search {
+  overflow-wrap: anywhere;
+}
+.archive-search h1 {
+  margin-bottom: 20px;
+}
+.search-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 20px;
+}
+.search-tabs a {
+  padding: 10px 16px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.search-tabs a:hover {
+  background: white;
+}
+.search-tabs a[aria-current] {
+  background: var(--light);
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px #cad5ff;
+}
+.search-view:not([hidden]) {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.archive-search summary {
+  margin: 0;
+}
+.archive-search details p {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.archive-search .row {
+  flex-wrap: wrap;
+}
+.archive-search .row > *,
+.archive-search .source-editor,
+.archive-search a {
+  min-width: 0;
+  max-width: 100%;
+}
+.archive-search .panel button {
+  justify-self: start;
+}
+.search-list > li {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.search-list > li:last-child {
+  padding-bottom: 0;
+}
+.search-list strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.search-list a {
+  justify-self: start;
+}
+.search-list time,
+.search-list p {
+  font-size: 14px;
+}
+.search-match {
+  background: #f5f7fb;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.search-fragment {
+  display: block;
+  white-space: pre-wrap;
+  color: #18213c;
+  font-size: 14px;
+}
+.archive-search progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+.search-list .pairs {
+  margin-top: 12px;
+}

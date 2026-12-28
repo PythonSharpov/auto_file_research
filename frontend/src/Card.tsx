@@ -6,6 +6,7 @@ import {
   request,
   requestKey,
   type ArchiveFile,
+  type Batch,
   type Run,
   type RunPage,
   type UploadItem,
@@ -247,16 +248,55 @@ function Uploads({ sha }: { sha: string }) {
   );
 }
 
+function LinkedUpload({
+  id,
+  position,
+  sha,
+}: {
+  id: string;
+  position: string;
+  sha: string;
+}) {
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      request<Batch>("/batches/" + encodeURIComponent(id), { signal }),
+    [id],
+  );
+  const { data, error, refresh } = useData(load);
+  if (error) return <Notice retry={refresh}>{error}</Notice>;
+  if (!data) return <Loading />;
+  const item = data.items[Number(position)];
+  if (item?.sha256 !== sha)
+    return <Notice>Файл не найден на этой позиции в партии.</Notice>;
+  return (
+    <section className="panel history" aria-label="Выбранное поступление">
+      <h2>Выбранное поступление</h2>
+      <p>
+        <bdi>{item.name}</bdi> · {item.status === "new" ? "Новый" : "Дубликат"}
+      </p>
+      <p>
+        Партия <code>{data.batch_id}</code> · позиция {position}
+      </p>
+    </section>
+  );
+}
+
 export function Card({
   sha,
   csrf,
   canAnalyze = Boolean(csrf),
+  backTo,
+  batchId,
+  position,
   runId,
   activationId,
 }: {
   sha: string;
   csrf?: string;
   canAnalyze?: boolean;
+  backTo?: string;
+  batchId?: string;
+  position?: string;
   runId?: string;
   activationId?: string;
 }) {
@@ -297,8 +337,9 @@ export function Card({
 
   return (
     <main className="wrap">
-      <a className="back" href="#/archive">
-        <ArrowLeft />К архиву
+      <a className="back" href={backTo || "#/archive"}>
+        <ArrowLeft />
+        {backTo ? "К поиску" : "К архиву"}
       </a>
       {error && <Notice retry={refresh}>{error}</Notice>}
       {loading && !data && <Loading />}
@@ -326,6 +367,12 @@ export function Card({
           </div>
           <div className="card-grid">
             <div className="file-panels">
+              {batchId &&
+                /^[a-f0-9-]{36}$/.test(batchId) &&
+                position &&
+                /^\d+$/.test(position) && (
+                  <LinkedUpload id={batchId} position={position} sha={sha} />
+                )}
               <Metadata file={data.file} />
               <Uploads sha={sha} />
             </div>
