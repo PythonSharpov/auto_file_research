@@ -167,7 +167,7 @@ func (c *client) prepare(parent context.Context) error {
 	if !ok {
 		return errors.New("unsupported architecture")
 	}
-	m, err := c.makeImage(ctx, dir, "3.13", map[string]executor.Wheel{"yara-python==4.5.4": wheel})
+	m, err := c.makeImage(ctx, dir, "3.13", map[string]executor.Wheel{executor.YaraEngine: wheel})
 	if err != nil {
 		return err
 	}

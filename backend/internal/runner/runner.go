@@ -22,6 +22,11 @@ import (
 	"github.com/PythonSharpov/auto_file_research/backend/internal/executor"
 )
 
+var (
+	errMissingOriginal = errors.New("missing_original")
+	errCorruptOriginal = errors.New("corrupt_original")
+)
+
 type client struct {
 	docker
 	url, key, yara, base, root string
@@ -47,6 +52,14 @@ func (c *client) post(ctx context.Context, path string, a executor.Assignment, b
 	}
 	if res.StatusCode != 200 && res.StatusCode != 204 {
 		res.Body.Close()
+		if path == "/input" && a.Kind == "yara_search" {
+			switch res.StatusCode {
+			case http.StatusNotFound:
+				return nil, errMissingOriginal
+			case http.StatusUnprocessableEntity:
+				return nil, errCorruptOriginal
+			}
+		}
 		return nil, errors.New("assignment rejected")
 	}
 	return res, nil
@@ -99,8 +112,14 @@ func (c *client) execute(ctx context.Context, dir string, a executor.Assignment)
 			return executor.Output{Error: "invalid_kind"}
 		}
 	}
-	if a.Kind == "trial" || a.Kind == "step" {
+	if a.Kind == "trial" || a.Kind == "step" || a.Kind == "yara_search" {
+		if a.Kind == "yara_search" && in.Kind != "yara" {
+			return executor.Output{Error: "invalid_kind"}
+		}
 		if err := c.sample(ctx, dir, a); err != nil {
+			if err == errMissingOriginal || err == errCorruptOriginal {
+				return executor.Output{Error: err.Error()}
+			}
 			return executor.Output{Error: "input_unavailable"}
 		}
 	} else if a.Kind != "validate" || in.Metadata != nil {
@@ -115,8 +134,8 @@ func (c *client) execute(ctx context.Context, dir string, a executor.Assignment)
 	return c.run(ctx, dir, image, "main.py", profile, in)
 }
 
-func (c *client) once(ctx context.Context) error {
-	res, err := c.post(ctx, "/next", executor.Assignment{}, nil)
+func (c *client) once(ctx context.Context, lane string) error {
+	res, err := c.post(ctx, "/next", executor.Assignment{Kind: lane}, nil)
 	if err != nil {
 		return err
 	}
@@ -164,6 +183,9 @@ func (c *client) once(ctx context.Context) error {
 	out.Schema = executor.Schema
 	out.Attempt = a.Attempt
 	var body io.Reader
+	if a.Kind == "yara_search" {
+		out.Logs = ""
+	}
 	if a.Kind == "step" {
 		body, err = executor.StepReply(dir, a.Input.Kind, out)
 		if err != nil {
@@ -225,10 +247,11 @@ func Run(ctx context.Context) error {
 			}
 		}
 	})
-	for range 2 {
+	// Preserve both existing graph and library slots even during large scans.
+	for _, lane := range []string{"", "", "yara_search"} {
 		wg.Go(func() {
 			for ctx.Err() == nil {
-				if err := c.once(ctx); err != nil && ctx.Err() == nil {
+				if err := c.once(ctx, lane); err != nil && ctx.Err() == nil {
 					log.Print("runner: internal API unavailable or attempt expired")
 					time.Sleep(time.Second)
 				}

@@ -182,6 +182,9 @@ func TestRollbackAndReconcile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	writeInput(t, dest, "truncated")
+	_, err = s.OpenVerified(abc, 3)
+	assertProblem(t, err, "corrupt_original")
 	writeInput(t, dest, "bad")
 	if r, err := s.Reconcile(ctx, time.Hour); err != nil || !reflect.DeepEqual(r.Corrupt, []string{abc}) {
 		t.Fatal(r, err)

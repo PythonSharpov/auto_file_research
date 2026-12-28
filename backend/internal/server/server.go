@@ -97,6 +97,7 @@ func New(pool *pgxpool.Pool, cfg ingest.Config, origins string, spec []byte) htt
 	a.libraryRoutes(add)
 	a.graphRoutes(add)
 	a.historyRoutes(add)
+	a.searchYaraRoutes(add)
 	add("POST", prefix+"/search/hashes", "viewer", false, a.archiveSearch(true))
 	add("POST", prefix+"/search/query", "viewer", false, a.archiveSearch(false))
 	add("GET", prefix+"/status", "viewer", false, a.status)

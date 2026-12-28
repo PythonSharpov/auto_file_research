@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	YaraEngine = "yara-python==4.5.4"
 	Schema     = "Executor/v1"
 	MaxContext = 1 << 20
 	// Steps also carry a bounded path context, source code and rule sources.
