@@ -32,6 +32,7 @@ services:
       - ./tests/e2e:/tests/e2e:ro
       - ./tests/sandbox:/tests/sandbox:ro
       - ./tests/engine:/tests/engine:ro
+      - ./tests/search:/tests/search:ro
       - ./tests/editor:/tests/editor:ro
       - ./tests/fixtures:/tests/fixtures:ro
       - "${WATCH_DIR:?}:/inbox"
