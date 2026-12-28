@@ -18,7 +18,7 @@ done
 
 fail() { printf 'afr: %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|runner|check|verify|test {ingest|sandbox|engine|editor|e2e|all}'
+    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|search-reindex|runner|check|verify|test {ingest|sandbox|engine|editor|e2e|all}'
 
 }
 
@@ -307,7 +307,7 @@ case "${1:-}" in
         esac
         ;;
     admin) [[ $# == 2 && ( "$2" == create || "$2" == recover ) ]] || fail 'Use admin create or admin recover.' ;;
-    doctor|setup|up|down|reconcile|runner|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
+    doctor|setup|up|down|reconcile|search-reindex|runner|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
     *) usage >&2; exit 2 ;;
 esac
 prerequisites
@@ -353,6 +353,10 @@ case "$1" in
         wait "$runner_pid"
         ;;
     down) read_local_config; stack down ;;
+    search-reindex)
+        read_local_config
+        stack run --rm --no-deps -T migrate search-reindex
+        ;;
     reconcile)
         read_local_config
         stack run --rm --no-deps -T worker reconcile
