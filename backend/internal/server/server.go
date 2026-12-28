@@ -25,10 +25,11 @@ import (
 const prefix = "/api/v1"
 
 type API struct {
-	pool    *pgxpool.Pool
-	files   ingest.Service
-	origins map[string]bool
-	limiter attempts
+	pool          *pgxpool.Pool
+	files         ingest.Service
+	origins       map[string]bool
+	limiter       attempts
+	searchLimiter attempts
 }
 type problem struct {
 	status        int
@@ -96,6 +97,8 @@ func New(pool *pgxpool.Pool, cfg ingest.Config, origins string, spec []byte) htt
 	a.libraryRoutes(add)
 	a.graphRoutes(add)
 	a.historyRoutes(add)
+	add("POST", prefix+"/search/hashes", "viewer", false, a.archiveSearch(true))
+	add("POST", prefix+"/search/query", "viewer", false, a.archiveSearch(false))
 	add("GET", prefix+"/status", "viewer", false, a.status)
 	add("POST", prefix+"/files", "analyst", false, a.upload)
 	add("GET", prefix+"/files", "viewer", false, a.listFiles)

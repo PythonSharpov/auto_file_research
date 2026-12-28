@@ -91,7 +91,8 @@ type attempts struct {
 	total  int
 }
 
-func (l *attempts) admit(name string) bool {
+func (l *attempts) admit(name string) bool { return l.admitMax(name, 10, 120) }
+func (l *attempts) admitMax(name string, perUser, total int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
@@ -100,7 +101,7 @@ func (l *attempts) admit(name string) bool {
 		l.counts = make(map[string]int)
 		l.total = 0
 	}
-	if l.total >= 120 || l.counts[name] >= 10 {
+	if l.total >= total || l.counts[name] >= perUser {
 		return false
 	}
 	l.total++
