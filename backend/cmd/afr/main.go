@@ -18,6 +18,7 @@ import (
 	"github.com/PythonSharpov/auto_file_research/backend/internal/ingest"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/migrate"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/queue"
+	"github.com/PythonSharpov/auto_file_research/backend/internal/search"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/server"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -115,10 +116,16 @@ func run(ctx context.Context, cmd string) error {
 	}
 	defer pool.Close()
 	if cmd == "migrate" {
-		return migrate.Up(ctx, pool)
+		if err = migrate.Up(ctx, pool); err != nil {
+			return err
+		}
+		return search.Reindex(ctx, pool, false)
 	}
 	if err = migrate.Check(ctx, pool); err != nil {
 		return err
+	}
+	if cmd == "search-reindex" {
+		return search.Reindex(ctx, pool, true)
 	}
 	if cmd == "admin-create" || cmd == "admin-recover" {
 		line, err := bufio.NewReaderSize(os.Stdin, 2048).ReadSlice('\n')

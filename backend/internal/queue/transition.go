@@ -8,6 +8,7 @@ import (
 
 	"github.com/PythonSharpov/auto_file_research/backend/internal/executor"
 	"github.com/PythonSharpov/auto_file_research/backend/internal/graph"
+	"github.com/PythonSharpov/auto_file_research/backend/internal/search"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -224,6 +225,11 @@ func (x *execution) complete(ctx context.Context, tx pgx.Tx, c Claim, a activati
   finished_at=clock_timestamp() WHERE activation_id=$1`, a.id, port, status, reason, code, out.Payload, entry)
 	if err != nil {
 		return err
+	}
+	if !x.preview {
+		if err = search.IndexStep(ctx, tx, a.id, n.Name); err != nil {
+			return err
+		}
 	}
 	if err = ack(ctx, tx, c); err != nil {
 		return err

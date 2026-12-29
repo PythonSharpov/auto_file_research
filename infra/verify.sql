@@ -23,6 +23,10 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_extension WHERE extname = 'pg_trgm') THEN
         RAISE EXCEPTION 'Missing pg_trgm';
     END IF;
+    IF to_regclass('public.search_trigrams') IS NULL OR
+       NOT EXISTS (SELECT FROM public.search_state WHERE NOT building AND normalization=1) THEN
+        RAISE EXCEPTION 'Search index incomplete';
+    END IF;
     IF EXISTS (
         SELECT FROM pg_tables t
         WHERE schemaname = 'public' AND tablename NOT IN ('alembic_version', 'schema_migrations', 'audit_events')

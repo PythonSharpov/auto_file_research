@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/PythonSharpov/auto_file_research/backend/internal/jobstore"
+	"github.com/PythonSharpov/auto_file_research/backend/internal/search"
 )
 
 type Problem struct {
@@ -210,6 +211,16 @@ func (s Service) register(ctx context.Context, tx pgx.Tx, actorID, channel, key,
 			batch.BatchID, i, receipt.Name, receipt.Status, receipt.SHA256, receipt.RunID, receipt.ErrorCode)
 		if err != nil {
 			return Batch{}, err
+		}
+		if receipt.SHA256 != nil {
+			if receipt.Status == "new" {
+				if err = search.IndexFile(ctx, tx, *receipt.SHA256); err != nil {
+					return Batch{}, err
+				}
+			}
+			if err = search.IndexUpload(ctx, tx, batch.BatchID, i); err != nil {
+				return Batch{}, err
+			}
 		}
 	}
 	return batch, audit(ctx, tx, actorID, requestID, "upload", batch.BatchID, outcome)

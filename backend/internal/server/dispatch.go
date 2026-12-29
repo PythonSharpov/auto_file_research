@@ -33,7 +33,9 @@ func Dispatcher(db *pgxpool.Pool, cfg ingest.Config, secret string) http.Handler
 			// the graph engine or the library cannot block the other.
 			var task executor.Assignment
 			var err error
-			if turn.Add(1)%2 == 0 {
+			if r.Header.Get("X-Kind") == "yara_search" {
+				task, err = queue.NextSearch(r.Context(), db)
+			} else if turn.Add(1)%2 == 0 {
 				task, err = queue.NextStep(r.Context(), db)
 				if errors.Is(err, pgx.ErrNoRows) {
 					task, err = a.next(r.Context())
@@ -72,6 +74,10 @@ func Dispatcher(db *pgxpool.Pool, cfg ingest.Config, secret string) http.Handler
 				w.WriteHeader(400)
 				return
 			}
+		}
+		if r.Header.Get("X-Kind") == "yara_search" {
+			a.dispatchSearch(w, r, out)
+			return
 		}
 		ctx := r.Context()
 		var c queue.Claim

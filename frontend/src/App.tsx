@@ -11,15 +11,23 @@ import { Login } from "./Login";
 import { Profile, Users } from "./Accounts";
 
 import GraphEditor, { graphDestination } from "./GraphEditor";
+import { searchRoute } from "./searchModel";
+
+const Search = lazy(() => import("./Search"));
 const Library = lazy(() => import("./Library"));
 export function App() {
   const [session, setSession] = useState<Session | null>();
   const [issue, setIssue] = useState("");
   const [route, setRoute] = useState(location.hash);
+  const [lastSearch, setLastSearch] = useState("");
+  const search = searchRoute(route);
   const library = /^#\/(modules|rules|environments)$/.exec(route)?.[1];
   const sha = /^#\/files\/([a-f0-9]{64})$/.exec(route.split("?")[0] ?? "")?.[1];
   const query = new URLSearchParams(route.split("?")[1]);
   const graph = graphDestination(route);
+  const fromSearch =
+    (sha || graph) && query.get("from") === "search" ? lastSearch : "";
+  const displayedSearch = search ?? searchRoute(fromSearch);
   useEffect(() => {
     const controller = new AbortController();
     api
@@ -42,6 +50,8 @@ export function App() {
         history.replaceState(null, "", e.oldURL);
         return;
       }
+      const previous = new URL(e.oldURL).hash;
+      if (searchRoute(previous)) setLastSearch(previous);
       setRoute(location.hash);
       window.scrollTo(0, 0);
     }
@@ -173,6 +183,7 @@ export function App() {
           {Object.entries({
             "/": "Конвейер",
             "/archive": "Архив",
+            "/search": "Поиск",
             "/modules": "Модули",
             "/rules": "Правила",
             "/environments": "Окружения",
@@ -181,7 +192,13 @@ export function App() {
               key={url}
               href={"#" + url}
               aria-current={
-                (library ? "/" + library : graph ? "/" : "/archive") === url &&
+                (search
+                  ? "/search"
+                  : library
+                    ? "/" + library
+                    : graph
+                      ? "/"
+                      : "/archive") === url &&
                 !["#/users", "#/profile"].includes(route)
                   ? "page"
                   : undefined
@@ -197,7 +214,17 @@ export function App() {
           <Notice retry={logout}>{issue}</Notice>
         </div>
       )}
-      {library ? (
+      {displayedSearch && (
+        <Suspense fallback={<Loading />}>
+          <Search
+            session={session}
+            key={session.user.id + session.user.role}
+            route={displayedSearch}
+            hidden={!search}
+          />
+        </Suspense>
+      )}
+      {search ? null : library ? (
         <Suspense fallback={<Loading />}>
           <Library
             key={library + session.user.role}
@@ -224,6 +251,9 @@ export function App() {
           canAnalyze={!!intakeToken}
           runId={query.get("run") ?? undefined}
           activationId={query.get("step") ?? undefined}
+          backTo={fromSearch}
+          batchId={query.get("batch") ?? undefined}
+          position={query.get("position") ?? undefined}
         />
       ) : graph ? (
         <GraphEditor

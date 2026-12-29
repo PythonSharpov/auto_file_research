@@ -272,9 +272,13 @@ func (s Service) OpenVerified(sha string, size int64) (*os.File, error) {
 		return nil, missing
 	}
 	st, err := f.Stat()
-	if err != nil || st.Size() != size {
+	if err != nil {
 		f.Close()
 		return nil, missing
+	}
+	if st.Size() != size {
+		f.Close()
+		return nil, &Problem{409, "corrupt_original", "Размер оригинала изменился. Запустите сверку."}
 	}
 	h := sha256.New()
 	if _, err = io.Copy(h, f); err != nil || hex.EncodeToString(h.Sum(nil)) != sha {

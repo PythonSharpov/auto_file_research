@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
-import { basicSetup } from "codemirror";
-import { python } from "@codemirror/lang-python";
+import { SourceEditor } from "./SourceEditor";
 import { ChevronRight, Plus, Play, FileUp, Search, X } from "lucide-react";
 import {
   api,
@@ -17,7 +14,6 @@ import { Notice } from "./common";
 import {
   filterVersions,
   previousExample,
-  separator,
   sourceText,
   versions,
   type Operation,
@@ -72,44 +68,6 @@ const errorNames: Record<string, string> = {
   probe_failed: "Не прошла проверка версии или импорта.",
   install_failed: "Ошибка установки пакетов.",
 };
-function Editor({
-  text,
-  set,
-  py,
-  readOnly,
-}: {
-  text: string;
-  set: (v: string) => void;
-  py: boolean;
-  readOnly: boolean;
-}) {
-  const host = useRef<HTMLDivElement>(null);
-  const [initialText] = useState(text);
-  useEffect(() => {
-    const view = new EditorView({
-      parent: host.current!,
-      doc: initialText,
-      extensions: [
-        basicSetup,
-        EditorView.cspNonce.of(
-          document.querySelector<HTMLMetaElement>('meta[name="afr-style"]')
-            ?.content ?? "",
-        ),
-        ...(py ? [python()] : []),
-        EditorState.lineSeparator.of(separator(initialText)),
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-        EditorView.contentAttributes.of({ "aria-label": "Исходный текст" }),
-        EditorView.updateListener.of((u) => {
-          if (u.docChanged) set(u.state.sliceDoc());
-        }),
-      ],
-    });
-    return () => view.destroy();
-  }, [initialText, set, py, readOnly]);
-  return <div className="source-editor" ref={host} />;
-}
-
 function Result({ op, stop }: { op: Operation; stop: () => void }) {
   const running = ["building", "queued", "running"].includes(op.status);
   return (
@@ -643,7 +601,7 @@ export default function Library({
                       </>
                     )}
                   </div>
-                  <Editor
+                  <SourceEditor
                     key={editorKey}
                     text={source}
                     set={setSource}
