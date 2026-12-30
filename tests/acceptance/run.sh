@@ -95,8 +95,14 @@ SQL
     wait "$sampler"
     cat "$AFR_EVIDENCE/worker-memory.txt"
     python3 -I "$root/tests/acceptance/metrics.py" "$AFR_EVIDENCE/metrics.json" "$width"
+    qa_pytest replay acceptance/test_load.py::test_replay_after_drain
+    [[ "$(qa_sql -c "SELECT (SELECT count(*) FROM files),(SELECT count(*) FROM batch_items),
+        (SELECT count(*) FROM runs WHERE status='succeeded'),(SELECT count(*) FROM jobs)")" == '100|1000|100|0' ]]
     if [[ "$width" == 4 ]]; then
         qa_pytest scan acceptance/test_load.py::test_progress_during_scan
+        stack restart api worker
+        stack up -d --no-recreate --scale worker=2 --wait --wait-timeout 120 api worker
+        qa_pytest scan_restart acceptance/test_load.py::test_cancelled_scan_after_restart
         [[ "$(qa_sql -c "SELECT (SELECT count(*) FROM jobs),
           (SELECT count(*) FROM search_results WHERE outcome='cancelled'),
           (SELECT count(*) FROM runs WHERE status='succeeded')")" == '0|96|101' ]]
