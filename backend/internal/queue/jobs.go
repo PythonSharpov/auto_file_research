@@ -24,6 +24,13 @@ type Claim struct {
 	Snapshot               json.RawMessage
 }
 
+// A row lock can outlive a dispatch lease without changing the row. Materialize
+// the locked tuple first so the caller checks its deadline after the wait.
+const lockDispatch = `WITH held AS MATERIALIZED (
+ SELECT job_id,lease_until,execution_id,task_key,external_step FROM jobs
+ WHERE job_id=$1 AND attempt=$2 AND worker_id=$3 AND kind=$4 FOR UPDATE
+)`
+
 // Acquire returns (nil,nil) if no run is available. A crashed worker's last
 // lease is allowed to expire before the next claimant records exhaustion.
 func Acquire(ctx context.Context, pool *pgxpool.Pool, workerID string) (*Claim, error) {
@@ -80,9 +87,9 @@ func owned(ctx context.Context, pool *pgxpool.Pool, c Claim, fn func(pgx.Tx) err
 		if kind == "" {
 			task, kind = c.RunID, "run"
 		}
-		tag, err := tx.Exec(ctx, `SELECT 1 FROM jobs WHERE job_id=$1 AND task_key=$2
-            AND kind=$5 AND worker_id=$3 AND attempt=$4 AND lease_until>clock_timestamp()
-            FOR UPDATE`, c.JobID, task, c.WorkerID, c.Attempt, kind)
+		tag, err := tx.Exec(ctx, lockDispatch+`
+ SELECT 1 FROM held WHERE task_key=$5 AND lease_until>clock_timestamp()`,
+			c.JobID, c.Attempt, c.WorkerID, kind, task)
 		if err != nil {
 			return err
 		}
@@ -95,13 +102,17 @@ func owned(ctx context.Context, pool *pgxpool.Pool, c Claim, fn func(pgx.Tx) err
 
 func Renew(ctx context.Context, pool *pgxpool.Pool, c Claim) error {
 	return owned(ctx, pool, c, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE jobs SET lease_until=clock_timestamp()+interval '30 seconds'
-            WHERE job_id=$1 AND lease_until>clock_timestamp()`, c.JobID)
-		if err == nil && tag.RowsAffected() != 1 {
-			return ErrLeaseLost
-		}
-		return err
+		return renewLocked(ctx, tx, c)
 	})
+}
+
+func renewLocked(ctx context.Context, tx pgx.Tx, c Claim) error {
+	tag, err := tx.Exec(ctx, `UPDATE jobs SET lease_until=clock_timestamp()+interval '30 seconds'
+            WHERE job_id=$1 AND lease_until>clock_timestamp()`, c.JobID)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrLeaseLost
+	}
+	return err
 }
 
 // Retry schedules a transient failure without resetting the attempt counter.
@@ -113,14 +124,18 @@ func Retry(ctx context.Context, pool *pgxpool.Pool, c Claim, delay time.Duration
 		return Finish(ctx, pool, c, nil, "attempts_exhausted")
 	}
 	return owned(ctx, pool, c, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE jobs SET worker_id=NULL,lease_until=clock_timestamp(),
+		return retryLocked(ctx, tx, c, delay)
+	})
+}
+
+func retryLocked(ctx context.Context, tx pgx.Tx, c Claim, delay time.Duration) error {
+	tag, err := tx.Exec(ctx, `UPDATE jobs SET worker_id=NULL,lease_until=clock_timestamp(),
             available_at=clock_timestamp()+$2::double precision*interval '1 second'
             WHERE job_id=$1 AND lease_until>clock_timestamp()`, c.JobID, delay.Seconds())
-		if err == nil && tag.RowsAffected() != 1 {
-			return ErrLeaseLost
-		}
-		return err
-	})
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrLeaseLost
+	}
+	return err
 }
 
 type Step struct {

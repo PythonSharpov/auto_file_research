@@ -104,10 +104,11 @@ func NextSearch(ctx context.Context, pool *pgxpool.Pool) (executor.Assignment, e
 // Contact fences /input and /pulse. The caller cannot supply a path or a hash.
 func SearchContact(ctx context.Context, pool *pgxpool.Pool, c *Claim) (executor.Metadata, error) {
 	var m executor.Metadata
-	err := pool.QueryRow(ctx, `UPDATE jobs j SET lease_until=clock_timestamp()+interval '30 seconds'
- FROM files f WHERE j.kind='yara_search' AND j.job_id=$1 AND j.worker_id=$2 AND j.attempt=$3
- AND j.lease_until>clock_timestamp() AND f.sha256=split_part(j.task_key,'/',2)
- RETURNING j.task_key,f.sha256,f.size`, c.JobID, c.WorkerID, c.Attempt).Scan(&c.Task, &m.SHA256, &m.Size)
+	err := pool.QueryRow(ctx, lockDispatch+`
+ UPDATE jobs j SET lease_until=clock_timestamp()+interval '30 seconds'
+ FROM held h JOIN files f ON f.sha256=split_part(h.task_key,'/',2)
+ WHERE j.job_id=h.job_id AND h.lease_until>clock_timestamp()
+ RETURNING j.task_key,f.sha256,f.size`, c.JobID, c.Attempt, c.WorkerID, "yara_search").Scan(&c.Task, &m.SHA256, &m.Size)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrLeaseLost
 	}
@@ -131,6 +132,14 @@ func CompleteSearch(ctx context.Context, pool *pgxpool.Pool, c Claim, out execut
 		}
 		const lease = ` WHERE job_id=$1 AND task_key=$2 AND kind='yara_search' AND worker_id=$3 AND attempt=$4 AND lease_until>clock_timestamp()`
 		args := []any{c.JobID, c.Task, c.WorkerID, c.Attempt}
+		tag, err := tx.Exec(ctx, lockDispatch+`
+ SELECT 1 FROM held WHERE task_key=$5 AND lease_until>clock_timestamp()`, c.JobID, c.Attempt, c.WorkerID, c.Kind, c.Task)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrLeaseLost
+		}
 		if temporary(out.Error) && c.Attempt < maxAttempts {
 			tag, err := tx.Exec(ctx, `UPDATE jobs SET worker_id=NULL,lease_until=clock_timestamp(),
     available_at=clock_timestamp()+make_interval(secs=>attempt)`+lease, args...)
@@ -138,13 +147,6 @@ func CompleteSearch(ctx context.Context, pool *pgxpool.Pool, c Claim, out execut
 				return ErrLeaseLost
 			}
 			return err
-		}
-		tag, err := tx.Exec(ctx, "SELECT 1 FROM jobs"+lease+" FOR UPDATE", args...)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
-			return ErrLeaseLost
 		}
 		if err = saveSearch(ctx, tx, id, sha, out); err != nil {
 			return err
