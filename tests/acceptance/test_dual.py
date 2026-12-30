@@ -151,6 +151,45 @@ def check_export(page, dialog, source):
     button(dialog, "Закрыть").click()
 
 
+def viewport(page):
+    # React Flow pans asynchronously. Capture translation and zoom once settled.
+    return page.locator(".react-flow__viewport").evaluate("""async view => {
+        let stable = 0, last;
+        for (let frame = 0; frame < 120; frame++) {
+            await new Promise(requestAnimationFrame);
+            const current = view.style.transform;
+            stable = current === last ? stable + 1 : 0;
+            if (stable >= 6) {
+                const matrix = new DOMMatrix(current);
+                return [matrix.e, matrix.f, matrix.a];
+            }
+            last = current;
+        }
+        throw Error("Viewport did not settle");
+    }""")
+
+
+def move_jump_target(page, nodes, document):
+    # E04. Change ownership of the target without reconnecting the Jump port.
+    area = page.get_by_role("combobox", name="Область узла")
+    destination = next(a["id"] for a in document["areas"] if a["name"] == "Оригинал")
+    open_node(page, "merge", "Схождение")
+    area.select_option(destination)
+    open_node(page, "jump", "Переход")
+    expect(page.get_by_label("Цель Next", exact=True)).to_have_value(nodes["merge"])
+    origin = viewport(page)
+    button(page, "К цели").click()
+    name = page.get_by_label("Имя узла", exact=True)
+    expect(name).to_have_value("merge")
+    expect(area).to_have_value(destination)
+    assert viewport(page) != origin
+    button(page, "Вернуться к виду").click()
+    expect(name).to_have_value("jump")
+    x, y, zoom = viewport(page)
+    assert abs(x - origin[0]) <= 1 and abs(y - origin[1]) <= 1 and abs(zoom - origin[2]) < .001
+    return destination
+
+
 def inspect_editor(page, nodes, document):
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     open_node(page, "finish", "Завершение")
@@ -182,17 +221,8 @@ def inspect_editor(page, nodes, document):
     size = page.viewport_size
     page.set_viewport_size({"width": 2048, "height": 2500})
     button(page.locator(".graph-stage-heading"), "Вписать схему").click()
-    # Wait until the viewport transition finishes before capturing the diagram.
     canvas_node(page, nodes["finish"]).wait_for(state="visible")
-    page.locator(".react-flow__viewport").evaluate("""async view => {
-        let stable = 0, last;
-        for (let frame = 0; frame < 60 && stable < 6; frame++) {
-            await new Promise(requestAnimationFrame);
-            const current = view.style.transform;
-            stable = current === last ? stable + 1 : 0;
-            last = current;
-        }
-    }""")
+    viewport(page)
     page.screenshot(path=str(EVIDENCE / "dual.png"), animations="disabled")
     page.set_viewport_size(size)
 
@@ -303,12 +333,17 @@ def test_q15_q16_q17_two_starts(page, admin_api):
 
     page.goto(f"/#/graphs/{gid}")
     expect(page.get_by_label("Ревизия графа")).to_have_value("draft")
+    destination = move_jump_target(page, nodes, draft)
     button(page.locator(".graph-area-row"), "Вложения").click()
     x = page.get_by_label("X", exact=True)
     before = int(x.input_value())
     x.fill(str(before + 20))
     moved = expect_draft_write(page, gid, 200, button(page, "Сохранить").click)["document"]
-    assert moved["edges"] == draft["edges"] and moved["nodes"] == draft["nodes"]
+    assert moved["edges"] == draft["edges"]
+    assert next(n["area_id"] for n in moved["nodes"] if n["id"] == nodes["merge"]) == destination
+    for key in ("nodes", "starts"):
+        assert [n for n in moved[key] if n["id"] != nodes["merge"]] == [
+            n for n in draft[key] if n["id"] != nodes["merge"]]
     assert next(a["x"] for a in moved["areas"] if a["name"] == "Вложения") == before + 20
     updated = publish(page, gid)
     assert updated != version
