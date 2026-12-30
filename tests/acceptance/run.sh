@@ -102,6 +102,13 @@ SQL
         qa_pytest scan acceptance/test_load.py::test_progress_during_scan
         stack restart api worker
         stack up -d --no-recreate --scale worker=2 --wait --wait-timeout 120 api worker
+        # The API's own health check cannot detect a stale upstream at the proxy.
+        # Keep web running. Only poll the read-only readiness path, never replay the login.
+        for ((i=0;i<30;i++)); do
+            if stack exec -T web wget -q -O /dev/null http://127.0.0.1/health/ready; then break; fi
+            sleep 1
+        done
+        (( i < 30 )) || fail 'Web proxy did not reconnect to the API after restart'
         qa_pytest scan_restart acceptance/test_load.py::test_cancelled_scan_after_restart
         [[ "$(qa_sql -c "SELECT (SELECT count(*) FROM jobs),
           (SELECT count(*) FROM search_results WHERE outcome='cancelled'),
