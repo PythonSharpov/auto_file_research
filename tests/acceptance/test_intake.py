@@ -8,8 +8,9 @@ import time
 
 from acceptance.delivery import deliver
 from acceptance.samples import A, SAMPLES, manifest
-from e2e.test_browser import browser, page, issue_key, sample
-from editor.conftest import admin_api, playwright_engine
+from e2e.test_browser import page, issue_key, sample
+from editor.conftest import admin_api, browser, playwright_engine
+from playwright.sync_api import expect
 
 
 EXPECTED = json.loads(Path(__file__).with_name("manifest.json").read_text())
@@ -64,6 +65,7 @@ def test_three_channels(page, admin_api):
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/files")) as req:
             page.locator("input[type=file]").set_input_files(sample("A.txt", A))
         assert req.value.json()["items"][0]["run_id"] == future.result()["items"][0]["run_id"]
+    expect(page.get_by_role("link", name="Открыть", exact=True)).to_be_visible()
     group = [(name, SAMPLES[name][0]) for name in NAMES]
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/files")) as req:
         page.locator("input[type=file]").set_input_files([sample(*f) for f in group])
