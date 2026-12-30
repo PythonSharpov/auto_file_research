@@ -63,12 +63,17 @@ qa_load() {
         replicas=2
         stack up -d --no-deps --scale worker=2 worker
     fi
-    [[ "$(stack ps -q worker | wc -l)" -eq "$replicas" ]]
+    local -a workers
+    local sampler
+    mapfile -t workers < <(stack ps -q worker)
+    [[ "${#workers[@]}" -eq "$replicas" ]]
     echo "workers=$replicas width=$AFR_WORKERS | runner: 2 standard, 1 archive"
     qa_sql < "$root/tests/acceptance/gates.sql"
     qa_pytest delivery acceptance/test_load.py::test_parallel_delivery
     [[ "$(qa_sql -c 'SELECT (SELECT count(*) FROM files),(SELECT count(*) FROM batch_items),
       (SELECT count(*) FROM runs),(SELECT count(*) FROM jobs)')" == '100|1000|100|100' ]]
+    docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "${workers[@]}" > "$AFR_EVIDENCE/worker-memory.txt" &
+    sampler=$!
     qa_sql <<'SQL'
 BEGIN;
 CREATE TABLE qa_release AS SELECT clock_timestamp() AS released, count(*) AS depth FROM jobs;
@@ -82,8 +87,8 @@ SQL
     done
     [[ "$count" == 100 ]] || fail 'Missing completions'
     qa_sql < "$root/tests/acceptance/metrics.sql" > "$AFR_EVIDENCE/metrics.json"
-    docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(stack ps -q worker) |
-        tee "$AFR_EVIDENCE/worker-memory.txt"
+    wait "$sampler"
+    cat "$AFR_EVIDENCE/worker-memory.txt"
     python3 -I "$root/tests/acceptance/metrics.py" "$AFR_EVIDENCE/metrics.json" "$width"
     if [[ "$width" == 4 ]]; then
         qa_pytest scan acceptance/test_load.py::test_progress_during_scan
