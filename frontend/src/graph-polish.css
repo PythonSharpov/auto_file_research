@@ -1,0 +1,193 @@
+.graph-editor .graph-screen-heading h1 {
+  font-size: 24px;
+}
+.graph-editor .graph-screen-heading p {
+  margin: 0;
+  color: #485974;
+  font-weight: 500;
+}
+.graph-editor .graph-empty {
+  padding: clamp(18px, 4vw, 48px);
+  margin-top: 20px;
+}
+.graph-empty h2 {
+  font-size: 21px;
+}
+.graph-empty p {
+  max-width: 62ch;
+  margin-top: 9px;
+}
+.graph-empty ol {
+  margin: 20px 0 0;
+  padding-left: 20px;
+  max-width: 75ch;
+}
+.graph-empty li + li {
+  margin-top: 10px;
+}
+.graph-empty li::marker {
+  color: var(--blue);
+  font-weight: 650;
+}
+.graph-editor .graph-toolbar {
+  margin-top: 12px;
+}
+.graph-editor .graph-message {
+  color: #355075;
+  background: #eef4ff;
+  border-color: #d3e2fe;
+  padding: 8px 14px;
+}
+.graph-navigation .graph-list-item[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--light);
+  border-color: #8ea6ee;
+}
+.graph-navigation .graph-list-item,
+.graph-navigation .graph-search-results button {
+  overflow-wrap: anywhere;
+}
+.graph-navigation .graph-list-item small,
+.graph-navigation .graph-search-results small {
+  max-width: 100%;
+}
+.graph-navigation details.graph-panel-section > summary {
+  list-style-position: inside;
+}
+.graph-editor .graph-navigation details.graph-panel-section {
+  display: block;
+}
+.graph-navigation details[open] > * + * {
+  margin-top: 9px;
+}
+.graph-stage-heading .graph-inline button {
+  min-height: 28px;
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+.graph-stage-heading .graph-inline {
+  gap: 4px;
+}
+.graph-stage-heading .graph-inline button:hover,
+.graph-stage-heading .graph-inline button[aria-pressed="true"] {
+  background: var(--light);
+}
+.graph-editor .graph-stage-heading {
+  padding: 6px 11px;
+}
+.graph-editor .graph-step {
+  border-color: #aab9d4;
+  border-top: 3px solid #6c7f9e;
+  padding-top: 8px;
+  box-shadow: 0 3px 8px #2a416617;
+}
+.graph-step[data-kind="Start"] {
+  border-top-color: #078968;
+}
+.graph-step:is([data-kind="PythonCondition"], [data-kind="YaraCondition"]) {
+  border-top-color: #966409;
+}
+.graph-step:is([data-kind="Action"], [data-kind="Group"]) {
+  border-top-color: #435cdd;
+}
+.graph-step > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.graph-step .graph-step-ports:not(:empty) {
+  border-top: 1px solid #e4e9f2;
+  margin-top: 7px;
+  padding-top: 5px;
+}
+.graph-canvas
+  .react-flow__node:focus-visible
+  > :is(.graph-step, .graph-area-body) {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+.graph-canvas .graph-edge-default .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+}
+.graph-canvas
+  .react-flow__edge:is(:hover, :focus-visible)
+  .react-flow__edge-path {
+  stroke-width: 3;
+}
+.graph-canvas .react-flow__edge-path {
+  stroke: #657995;
+  stroke-linejoin: round;
+}
+.graph-canvas .graph-edge-error .react-flow__edge-path {
+  stroke: #b83252;
+}
+.graph-canvas .graph-edge-match .react-flow__edge-path {
+  stroke: #08725b;
+}
+.graph-canvas .graph-edge-trace .react-flow__edge-path {
+  stroke: #254be1;
+}
+.graph-canvas .react-flow__controls {
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.graph-canvas .react-flow__controls button {
+  width: 34px;
+  height: 34px;
+}
+.graph-canvas .react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.graph-editor .graph-stage {
+  min-height: 0;
+}
+@media (min-width: 821px) {
+  .graph-editor .graph-workspace {
+    height: max(450px, calc(100dvh - 298px));
+    grid-template-columns: clamp(200px, 17vw, 248px) minmax(0, 1fr) clamp(
+        270px,
+        23vw,
+        328px
+      );
+  }
+  .graph-editor .graph-workspace.graph-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .graph-workspace.graph-expanded > .graph-panel {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .graph-stage-heading .graph-expand {
+    display: none;
+  }
+  .graph-editor .graph-workspace {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .graph-workspace > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  /* Keep the canvas measurable when its inspector is the active panel. */
+  .graph-editor .graph-workspace:not([data-panel="canvas"]) .graph-stage {
+    display: grid;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .graph-mobile-tabs button {
+    border-radius: 8px;
+  }
+  .graph-editor .graph-version-controls > label {
+    max-width: 100%;
+  }
+  .graph-editor .graph-inline.graph-actions {
+    align-items: stretch;
+  }
+}

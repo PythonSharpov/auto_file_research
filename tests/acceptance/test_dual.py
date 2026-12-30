@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 
 from acceptance.samples import EMPTY_ZIP, NESTED, Z, archive
 from editor.conftest import admin_api, browser, page, playwright_engine, signed_in
-from editor.test_editor import canvas_node, expect_draft_write
+from editor.test_editor import canvas_node, expect_draft_write, viewport
 from editor.test_yara_history import choose_predecessor, downloaded_source, export_graph
 from engine.test_engine import action
 
@@ -106,8 +106,6 @@ def build(page, ids):
         title.fill(area)
         title.press("Enter")
         expect(page.get_by_label("Название области", exact=True)).to_have_value(area)
-        # New nodes use their index in the whole document for the initial grid.
-        page.get_by_label("Высота", exact=True).fill(str(750 + len(node_ids) // 2 * 155))
         leaves = [(target, "Завершение", {}) for _, _, targets in entries
                   for target in targets.values() if target.endswith(("Error", "Miss", "Match"))
                   or target == "finish"]
@@ -135,11 +133,17 @@ def build(page, ids):
             open_node(page, name, kind)
             for port, target in targets.items():
                 page.get_by_label("Цель " + port, exact=True).select_option(node_ids[target])
+    button(page, "Упорядочить схему").click()
     saved = expect_draft_write(page, gid, 200, button(page, "Сохранить").click)["document"]
     assert {(e["from_id"], e["port"], e["to_id"]) for e in saved["edges"]} == {
         (node_ids[a], port, node_ids[b]) for a, port, b in links
     }
     assert {s["id"] for s in saved["starts"] if s["active"]} == {node_ids["start1"], node_ids["start2"]}
+    areas = {item["id"]: item for item in saved["areas"]}
+    for node in saved["nodes"]:
+        box = areas[node["area_id"]]
+        assert 0 < node["x"] <= box["width"] - 174
+        assert 0 < node["y"] < box["height"]
     return gid, node_ids, saved
 
 
@@ -149,24 +153,6 @@ def check_export(page, dialog, source):
     expect(dialog.get_by_text("Исходник скопирован")).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n").encode() == source
     button(dialog, "Закрыть").click()
-
-
-def viewport(page):
-    # React Flow pans asynchronously. Capture translation and zoom once settled.
-    return page.locator(".react-flow__viewport").evaluate("""async view => {
-        let stable = 0, last;
-        for (let frame = 0; frame < 120; frame++) {
-            await new Promise(requestAnimationFrame);
-            const current = view.style.transform;
-            stable = current === last ? stable + 1 : 0;
-            if (stable >= 6) {
-                const matrix = new DOMMatrix(current);
-                return [matrix.e, matrix.f, matrix.a];
-            }
-            last = current;
-        }
-        throw Error("Viewport did not settle");
-    }""")
 
 
 def move_jump_target(page, nodes, document):
@@ -226,11 +212,13 @@ def inspect_editor(page, nodes, document):
     expect(canvas_node(page, nodes["A"])).to_have_count(1)
     expect(canvas_node(page, nodes["B"])).to_have_count(1)
     size = page.viewport_size
-    page.set_viewport_size({"width": 2048, "height": 2500})
+    page.set_viewport_size({"width": 1920, "height": 1360})
+    button(page, "Скрыть панели").click()
     button(page.locator(".graph-stage-heading"), "Вписать схему").click()
     canvas_node(page, nodes["finish"]).wait_for(state="visible")
     viewport(page)
     page.screenshot(path=str(EVIDENCE / "dual.png"), animations="disabled")
+    button(page, "Показать панели").click()
     page.set_viewport_size(size)
 
 

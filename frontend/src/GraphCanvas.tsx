@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
+  BaseEdge,
   Controls,
+  getSmoothStepPath,
   Handle,
+  MarkerType,
   MiniMap,
   Position,
   ReactFlow,
   useUpdateNodeInternals,
   type Connection,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
   type NodeTypes,
@@ -75,7 +79,10 @@ function StepNode({ id, data }: NodeProps<FlowStep>) {
   }, [data.ports, id, updateNodeInternals]);
 
   return (
-    <div className={`graph-step ${data.traced ? "traced" : ""}`}>
+    <div
+      className={`graph-step ${data.traced ? "traced" : ""}`}
+      data-kind={data.kind}
+    >
       {data.kind !== "Start" && (
         <Handle
           type="target"
@@ -84,7 +91,7 @@ function StepNode({ id, data }: NodeProps<FlowStep>) {
         />
       )}
       <small>{kindLabels[data.kind] ?? data.kind}</small>
-      <strong>{data.title}</strong>
+      <strong title={data.title}>{data.title}</strong>
       {data.kind === "Start" && !data.active && <small>Выключен</small>}
       {data.folded && (
         <small>
@@ -121,6 +128,52 @@ function AreaNode({ data }: NodeProps<FlowArea>) {
 }
 
 const nodeTypes: NodeTypes = { step: StepNode, area: AreaNode };
+
+// Keep long forward links out of the intermediate columns. The two vertical
+// segments occupy the gaps immediately after/before their respective nodes.
+type Bounds = { x: number; y: number; width: number; height: number };
+function BranchEdge(edge: EdgeProps) {
+  const { sourceX, sourceY, targetX, targetY, sourceHandleId: port } = edge;
+  const [direct, labelX, labelY] = getSmoothStepPath({
+    ...edge,
+    borderRadius: 9,
+    offset: 12,
+    stepPosition: port === "Error" ? 0.75 : port === "Default" ? 0.55 : 0.32,
+  });
+  let path = direct;
+  const boxes = edge.data?.boxes as Bounds[] | undefined;
+  if (boxes && targetX - sourceX > 190) {
+    const between = boxes.filter(
+      (box) => box.x > sourceX && box.x + box.width < targetX,
+    );
+    if (between.length) {
+      const lower =
+        port === "Error" || (port !== "Default" && targetY > sourceY);
+      const lane = lower
+        ? Math.max(
+            ...between.map((box) => box.y + box.height),
+            sourceY,
+            targetY,
+          ) + 22
+        : Math.min(...between.map((box) => box.y), sourceY, targetY) - 22;
+      const offset = lower ? 24 : 36;
+      path = `M${sourceX},${sourceY} h${offset} V${lane} H${targetX - offset} V${targetY} H${targetX}`;
+    }
+  }
+  return (
+    <BaseEdge
+      id={edge.id}
+      path={path}
+      markerEnd={edge.markerEnd}
+      label={edge.label}
+      labelX={labelX}
+      labelY={labelY}
+      interactionWidth={12}
+    />
+  );
+}
+const edgeTypes = { branch: BranchEdge };
+const fitOptions = { maxZoom: 1, padding: "7%" } as const;
 
 export type CenterRequest = {
   node?: string;
@@ -201,6 +254,9 @@ export function GraphCanvas({
       if (area) children.set(area, (children.get(area) ?? 0) + 1);
     }
     const folds = visibility.hiddenBySource;
+    const names = new Map(
+      document.nodes.map((item) => [item.id, item.name || item.id]),
+    );
     const edges: Edge[] = [];
     for (const edge of visibility.visibleEdges) {
       const fromArea = membership.get(edge.from_id);
@@ -211,18 +267,36 @@ export function GraphCanvas({
         !!toArea && foldedAreas.has(instanceKey(instancePath, toArea));
       const source = fromHidden ? areaFlowId(fromArea) : edge.from_id;
       const target = toHidden ? areaFlowId(toArea) : edge.to_id;
-      if (source !== target)
+      if (source !== target) {
+        const traced = traceEdges.has(edge.id);
+        const color = traced
+          ? "#254be1"
+          : edge.port === "Error"
+            ? "#b83252"
+            : edge.port === "Match"
+              ? "#08725b"
+              : "#657995";
         edges.push({
           id: edge.id,
+          type: "branch",
           source,
           sourceHandle: fromHidden ? null : edge.port,
           target,
-          className: traceEdges.has(edge.id)
+          className: traced
             ? "graph-edge-trace"
             : `graph-edge-${portClass(edge.port)}`,
-          label: edge.port,
-          zIndex: 2,
+          // Each visible source port already carries its own label.
+          label: fromHidden ? edge.port : undefined,
+          ariaLabel: `${names.get(edge.from_id)} · ${edge.port} → ${names.get(edge.to_id)}`,
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 12,
+            height: 12,
+            color,
+          },
+          zIndex: traced ? 2 : 1,
         });
+      }
     }
     return { active, children, folds, edges };
   }, [document, foldedAreas, instancePath, membership, traceEdges, visibility]);
@@ -264,7 +338,7 @@ export function GraphCanvas({
         position: positions[node.id] ?? { x: node.x ?? 0, y: node.y ?? 0 },
         parentId: parent ? areaFlowId(parent) : undefined,
         selected: selectedIds.has(node.id),
-        zIndex: 3,
+        zIndex: selectedIds.has(node.id) ? 4 : 3,
         data: {
           title: node.name || node.id,
           kind: node.kind,
@@ -297,6 +371,24 @@ export function GraphCanvas({
     selectedArea,
   ]);
 
+  const edges = useMemo(() => {
+    // Avoid a full obstacle scan per link on large, virtualized tables.
+    if (nodes.length > 150) return connections.edges;
+    const parents = new Map(nodes.map((node) => [node.id, node.position]));
+    const boxes: Bounds[] = [];
+    for (const node of nodes) {
+      if (node.type !== "step") continue;
+      const parent = node.parentId ? parents.get(node.parentId) : undefined;
+      boxes.push({
+        x: (parent?.x ?? 0) + node.position.x,
+        y: (parent?.y ?? 0) + node.position.y,
+        width: node.measured?.width ?? 174,
+        height: node.measured?.height ?? 100,
+      });
+    }
+    return connections.edges.map((edge) => ({ ...edge, data: { boxes } }));
+  }, [connections.edges, nodes]);
+
   useEffect(() => {
     if (!center || !flow) return;
     if (center.viewport) {
@@ -310,7 +402,7 @@ export function GraphCanvas({
         nodes: id ? [{ id }] : undefined,
         duration: 260,
         maxZoom: id ? 1.15 : 1,
-        padding: 0.22,
+        padding: fitOptions.padding,
       });
     });
     return () => cancelAnimationFrame(frame);
@@ -373,11 +465,13 @@ export function GraphCanvas({
     <div className="graph-canvas" aria-label="Полотно графа">
       <ReactFlow<FlowNode, Edge>
         nodes={nodes}
-        edges={connections.edges}
+        edges={edges}
+        edgeTypes={edgeTypes}
+        zIndexMode="manual"
         nodeTypes={nodeTypes}
         defaultViewport={viewport}
         fitView={!viewport}
-        fitViewOptions={{ maxZoom: 1, padding: 0.18 }}
+        fitViewOptions={fitOptions}
         onInit={setFlow}
         onNodesChange={change}
         onNodeClick={(event, node) => {
@@ -408,7 +502,7 @@ export function GraphCanvas({
       >
         <Background gap={20} size={1.2} color="#bac3d5" />
         <MiniMap pannable zoomable ariaLabel="Миникарта схемы" />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false} fitViewOptions={fitOptions} />
       </ReactFlow>
     </div>
   );

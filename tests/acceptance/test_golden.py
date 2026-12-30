@@ -11,6 +11,7 @@ from playwright.sync_api import expect
 
 from acceptance.samples import A, B, C, ALPHA, BETA
 from editor.conftest import admin_api, browser, page, playwright_engine, signed_in
+from editor.test_editor import viewport
 
 
 EVIDENCE = Path("/evidence")
@@ -70,6 +71,7 @@ def users(admin, signed_in):
         assert (user["id"], user["role"]) == (created["id"], role)
         sessions[login] = tab
         admin.bring_to_front()
+    admin.screenshot(path=EVIDENCE / "guide-users.png")
     return sessions
 
 
@@ -78,6 +80,7 @@ def library(api, admin, editor):
     button(admin, "Python 3.13").click()
     runtime = submit(admin, "runtimes", button(admin, "Установить Python 3.13").click)
     expect(admin.locator(".library-output")).to_contain_text("3.13.", timeout=150000)
+    admin.screenshot(path=EVIDENCE / "guide-runtime.png")
     ids = {"runtime": runtime["id"]}
     for section, title, suffix in (("rules", "Правила", ".yar"), ("modules", "Модули", ".py")):
         visit(editor, title)
@@ -99,6 +102,8 @@ def library(api, admin, editor):
             assert api.get(f"{section}/{rid}")["source"] == source
             submit(editor, f"{section}/{rid}/validate", button(editor, "Проверить").click)
             expect(editor.locator(".library-output")).to_contain_text("Завершено", timeout=60000)
+            if name in ("rule-a", "extract"):
+                editor.screenshot(path=EVIDENCE / f"guide-{name}.png")
             drafts[name] = rid
         visit(admin, title)
         for name, rid in drafts.items():
@@ -187,9 +192,29 @@ def graph(editor, admin, ids):
     connect(editor, Match="route", Default="success", Error="failure")
     button(editor, "Старт Включён").click()
     connect(editor, Next="gate")
+    button(editor, "Упорядочить схему").click()
     ids["graph"] = path
     ids["ANY"] = publish(editor, admin, path)
-    admin.screenshot(path=EVIDENCE / "golden-graph.png")
+    expect(admin.locator(".react-flow__edge")).to_have_count(12)
+    size = admin.viewport_size
+    admin.set_viewport_size({"width": 1760, "height": 1024})
+    button(admin, "Скрыть панели").click()
+    admin.wait_for_function("() => document.querySelector('.graph-canvas').clientWidth > 1580")
+    button(admin.locator(".graph-stage-heading"), "Вписать схему").click()
+    viewport(admin)
+    # Padding must leave room for the visible handles on both sides.
+    assert admin.evaluate("""() => {
+        const canvas = document.querySelector('.graph-canvas').getBoundingClientRect();
+        const nodes = [...document.querySelectorAll('.react-flow__node')];
+        return nodes.length === 7 && nodes.every(node => {
+            const r = node.getBoundingClientRect();
+            return r.width > 145 && r.left > canvas.left + 5 && r.right < canvas.right - 5
+                && r.top > canvas.top + 5 && r.bottom < canvas.bottom - 5;
+        });
+    }""")
+    admin.screenshot(path=EVIDENCE / "golden-graph.png", animations="disabled")
+    button(admin, "Показать панели").click()
+    admin.set_viewport_size(size)
 
 
 def upload_web(tab):
@@ -197,6 +222,7 @@ def upload_web(tab):
     reply = submit(tab, "files", lambda: tab.locator("input[type=file]").set_input_files(
         {"name": "A.txt", "mimeType": "text/plain", "buffer": A}))
     expect(tab.get_by_text("Новый", exact=True)).to_be_visible()
+    tab.screenshot(path=EVIDENCE / "guide-upload.png")
     return reply["items"][0]["run_id"]
 
 

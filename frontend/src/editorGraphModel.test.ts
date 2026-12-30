@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { arrangeGraph, nextStepPosition } from "./graphLayout";
 import {
   areaBoundary,
   branchVisibility,
@@ -54,6 +55,64 @@ function graph(
     ...fields,
   };
 }
+
+describe("graph layout", () => {
+  it("orders the flow inside each area without changing the saved route or IDs", () => {
+    const doc = graph(
+      [
+        node("end", "End", { area_id: "b" }),
+        node("gate", "YaraCondition", { area_id: "a" }),
+        node("root", "Start", { area_id: "a" }),
+        node("bad", "End", { area_id: "a" }),
+        node("skip", "End", { area_id: "a" }),
+      ],
+      [
+        edge("s", "root", "gate"),
+        edge("m", "gate", "end", "Match"),
+        edge("d", "gate", "skip", "Default"),
+        edge("e", "gate", "bad", "Error"),
+      ],
+      {
+        areas: ["a", "b"].map((id) => ({
+          id,
+          name: id,
+          x: 0,
+          y: 0,
+          width: 440,
+          height: 350,
+        })),
+      },
+    );
+    const placed = arrangeGraph(doc, nodePorts);
+    expect(placed.edges).toBe(doc.edges);
+    expect(placed.starts).toBe(doc.starts);
+    expect(placed.nodes.map((n) => n.id)).toEqual(doc.nodes.map((n) => n.id));
+    const [a, b] = placed.areas;
+    expect(b!.x).toBeGreaterThan(a!.x + a!.width);
+    const [, gate, root, bad, skip] = placed.nodes;
+    expect(gate!.x!).toBeGreaterThan(root!.x! + 174);
+    expect(skip!.y!).toBeGreaterThan(bad!.y! + 60);
+    expect(doc.nodes[1]!.x).toBeUndefined();
+    expect(arrangeGraph(placed, nodePorts)).toEqual(placed);
+  });
+
+  it("does not reuse a filled slot after deleting an earlier node or adding another area", () => {
+    const doc = graph(
+      [
+        node("a", "End", { x: 280, y: 70 }),
+        node("b", "End", { area_id: "box", x: 24, y: 70 }),
+      ],
+      [],
+      {
+        areas: [
+          { id: "box", name: "Box", x: 0, y: 0, width: 440, height: 350 },
+        ],
+      },
+    );
+    expect(nextStepPosition(doc)).toEqual({ x: 36, y: 70 });
+    expect(nextStepPosition(doc, "box")).toEqual({ x: 236, y: 70 });
+  });
+});
 
 describe("typed graph connections", () => {
   it("reconnects a port with the original edge ID across areas and refuses cycles or inputs to Start", () => {
