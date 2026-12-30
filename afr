@@ -222,6 +222,9 @@ cleanup_suite() {
             kill -TERM "$runner_pid" 2>/dev/null || true
             wait "$runner_pid" || true
         fi
+        if [[ -f "$scratch/runner.log" ]]; then
+            grep -oE 'image probe (attempt=[12] )?reason=(timeout|runner_unavailable|isolation_unavailable|invalid_result|memory_limit|version_mismatch|other)$' "$scratch/runner.log" || true
+        fi
         if [[ "$with_runner" == yes && "$started" == yes ]]; then
             while read -r tag; do
                 if [[ "$tag" == "$project-env-"*:local ]]; then docker image rm "$tag" || status=1; fi
