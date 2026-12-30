@@ -1,9 +1,26 @@
 import type { components } from "./schema";
-import { request } from "./api";
+import { request, requestKey } from "./api";
 
 export type Revision = components["schemas"]["Revision"];
 export type Operation = components["schemas"]["Operation"];
 export type Receipt = components["schemas"]["LibraryReceipt"];
+
+interface LibraryRequest {
+  path: string;
+  body: string;
+  key: string;
+}
+
+// Keep the same key until both the write and the follow-up read are acknowledged.
+export function libraryRequest(
+  path: string,
+  value: object,
+  pending?: LibraryRequest,
+): LibraryRequest {
+  const body = JSON.stringify(value);
+  if (pending?.path === path && pending.body === body) return pending;
+  return { path, body, key: requestKey() };
+}
 
 export function separator(text: string) {
   return text.includes("\r\n") ? "\r\n" : text.includes("\r") ? "\r" : "\n";
@@ -15,7 +32,7 @@ export function sourceText(buffer: ArrayBuffer) {
   );
 }
 
-// Shared by the library and the future graph editor. Bind to the version ID.
+// Shared by the library and the graph editor. Bind to the version ID.
 export async function versions(section: string, signal: AbortSignal) {
   const items: Revision[] = [];
   let url = "/" + section;

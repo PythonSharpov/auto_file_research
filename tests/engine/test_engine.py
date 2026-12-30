@@ -225,7 +225,7 @@ def test_p09_p10_group_returns_and_depth(api):
                     [edge("start", "wrapper"), edge("wrapper", "end", "exit")])
     api.activate(*api.publish(deep, group_depth=1))
     failed = api.start(b"group-depth", expected="failed")
-    assert api.get("runs/" + failed)["error_code"]
+    assert api.get("runs/" + failed)["error_code"] == "group_depth"
 
 
 def test_p11_ordered_conditions(api):

@@ -37,6 +37,7 @@
   color: var(--muted);
   border-radius: 0;
   border-bottom: 2px solid transparent;
+  transition: color 0.15s;
 }
 .trace-switch button[aria-pressed="true"] {
   border-color: currentColor;
@@ -75,7 +76,26 @@
 .step-name,
 .step-route {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 2px;
+}
+.step-identifier {
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: min(100%, 16ch);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 500;
+}
+.action-value > strong {
+  font-size: 14px;
+}
+.action-value .subtle {
+  margin-top: 4px;
 }
 .step-name span,
 .step-route .step-state {
@@ -138,7 +158,10 @@
   overflow-wrap: anywhere;
   border-radius: 8px;
   margin: 8px 0;
-  font-size: 12px;
+  font:
+    13px/1.6 ui-monospace,
+    Consolas,
+    monospace;
   padding: 12px;
   max-height: 240px;
   overflow: auto;
@@ -157,5 +180,20 @@
   }
   .step-head {
     gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .step-route {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    text-align: left;
+  }
+  .step-route > span:first-child {
+    justify-content: start;
+  }
+  .trace-switch {
+    gap: 12px;
   }
 }

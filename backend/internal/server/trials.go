@@ -169,8 +169,10 @@ func (a *API) operation(_ http.ResponseWriter, r *http.Request, p principal) (re
 func cancelOperation(ctx context.Context, tx pgx.Tx, p principal, r *http.Request, _ []byte) (response, error) {
 	id := r.PathValue("id")
 	var job, role string
+	// Match the queue's lock order. Actor and required role are immutable;
+	// the UPDATE below takes the operation lock after the job is fenced.
 	err := tx.QueryRow(ctx, `SELECT j.job_id::text,o.required_role FROM operations o JOIN jobs j ON j.task_key=o.id::text AND j.kind=o.kind
- WHERE o.id=$1 AND (o.actor=$2 OR $3) FOR UPDATE OF j,o`, id, p.User.ID, p.can("admin")).Scan(&job, &role)
+ WHERE o.id=$1 AND (o.actor=$2 OR $3) FOR UPDATE OF j`, id, p.User.ID, p.can("admin")).Scan(&job, &role)
 	if err != nil {
 		return response{}, err
 	}

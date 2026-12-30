@@ -127,8 +127,14 @@ export function filtersFor(scope: Scope): Filter[] {
 
 export function searchInput(form: FormData, scope?: Scope) {
   const value = (key: string) => String(form.get(key) ?? "");
-  if (!scope)
-    return { url: "/search/hashes", body: { hash: value("hash").trim() } };
+  if (!scope) {
+    const hash = value("hash").trim();
+    if (!/^(?:[a-f\d]{32}|[a-f\d]{40}|[a-f\d]{64})$/i.test(hash))
+      throw new Error(
+        "Введите полный MD5, SHA-1 или SHA-256. В хеше должно быть 32, 40 или 64 шестнадцатеричных символа.",
+      );
+    return { url: "/search/hashes", body: { hash } };
+  }
   const query = value("query");
   const mode = value("mode");
   const filters: Record<string, string | number> = {};
@@ -141,6 +147,21 @@ export function searchInput(form: FormData, scope?: Scope) {
           : type === "datetime-local"
             ? new Date(raw + "Z").toISOString()
             : raw;
+  }
+  if (
+    filters.min_size !== undefined &&
+    filters.max_size !== undefined &&
+    filters.min_size > filters.max_size
+  )
+    throw new Error(
+      "Минимальный размер файла не может превышать максимальный.",
+    );
+  for (const [from, to] of [
+    [filters.uploaded_from, filters.uploaded_to],
+    [filters.checked_from, filters.checked_to],
+  ]) {
+    if (from && to && from >= to)
+      throw new Error("Начало интервала должно быть раньше окончания.");
   }
   if (
     filters.author_id &&

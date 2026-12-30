@@ -88,7 +88,8 @@ export function Login({
           <Brand />
           <h1>Вход в архив</h1>
           <p>
-            Загружайте файлы, сверяйте хеши и отслеживайте результаты анализа.
+            Загружайте файлы, настраивайте обработку и находите результаты
+            анализа в общем архиве.
           </p>
           <label htmlFor="login">Логин</label>
           <div className="password">
@@ -100,6 +101,7 @@ export function Login({
               spellCheck={false}
               required
               autoFocus
+              readOnly={busy}
               value={login}
               maxLength={64}
               onChange={(e) => setLogin(e.target.value)}
@@ -113,6 +115,7 @@ export function Login({
               type={show ? "text" : "password"}
               autoComplete="current-password"
               required
+              readOnly={busy}
               value={password}
               maxLength={256}
               onChange={(e) => setPassword(e.target.value)}

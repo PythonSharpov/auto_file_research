@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { SourceEditor } from "./SourceEditor";
 import { ChevronRight, Plus, Play, FileUp, Search, X } from "lucide-react";
-import {
-  api,
-  request,
-  requestKey,
-  messageOf,
-  type ArchiveFile,
-  type Session,
-} from "./api";
+import { api, request, messageOf, type ArchiveFile, type Session } from "./api";
 import type { components } from "./schema";
 import { Notice } from "./common";
 import {
   filterVersions,
+  libraryRequest,
   previousExample,
   sourceText,
   versions,
@@ -148,16 +142,24 @@ export default function Library({
     [busy, setBusy] = useState(false);
   const [watch, setWatch] = useState(""),
     [op, setOp] = useState<Operation>();
+  const [disconnected, setDisconnected] = useState("");
   const changed =
     source !== (selected?.source ?? initial[section]) ||
     name !== (selected?.name ?? "") ||
     description !== (selected?.description ?? "") ||
+    (env &&
+      selected?.purpose === "environment" &&
+      version !== String(selected.spec.python)) ||
     (modules &&
       (purpose !== (selected?.purpose ?? "action") ||
         routes !== (selected?.routes.join(", ") ?? "") ||
         envID !== (selected?.environment ?? "")));
   const dirty = edit && changed;
   const uploading = useRef<HTMLInputElement>(null);
+  const pendingWrite = useRef<ReturnType<typeof libraryRequest> | undefined>(
+    undefined,
+  );
+  const acting = useRef(false);
   const selectedID = selected?.id;
   const target = selected?.purpose === "runtime" ? "runtimes" : section;
   useEffect(() => {
@@ -168,20 +170,22 @@ export default function Library({
       if (env || modules) {
         const runtime = await versions("runtimes", signal);
         if (env) list.push(...runtime);
-        else
+        else {
+          const environments = await versions("environments", signal);
+          if (signal.aborted) return;
           setEnvs(
-            [...(await versions("environments", signal)), ...runtime].filter(
-              (x) => x.status === "ready",
-            ),
+            [...environments, ...runtime].filter((x) => x.status === "ready"),
           );
+        }
       }
-      if (admin && env)
-        setCatalog(
-          await request<components["schemas"]["RuntimeCatalog"]>(
-            "/runtimes/catalog",
-            { signal },
-          ),
+      if (admin && env) {
+        const catalog = await request<components["schemas"]["RuntimeCatalog"]>(
+          "/runtimes/catalog",
+          { signal },
         );
+        if (signal.aborted) return;
+        setCatalog(catalog);
+      }
       if (signal.aborted) return;
       setItems(list);
       if (selectedID) {
@@ -199,7 +203,9 @@ export default function Library({
     const c = new AbortController();
     api
       .files("", c.signal)
-      .then((p) => setFiles(p.items))
+      .then((p) => {
+        if (!c.signal.aborted) setFiles(p.items);
+      })
       .catch((e) => {
         if (!c.signal.aborted) setError(messageOf(e));
       });
@@ -242,6 +248,7 @@ export default function Library({
       } catch (e) {
         if (!c.signal.aborted) {
           setWatch("");
+          setDisconnected(watch);
           setError(messageOf(e));
         }
       }
@@ -253,6 +260,8 @@ export default function Library({
     };
   }, [watch]);
   function open(item?: Revision) {
+    pendingWrite.current = undefined;
+    setDisconnected("");
     setSelected(item);
     setName(item?.name ?? "");
     setDescription(item?.description ?? "");
@@ -268,13 +277,18 @@ export default function Library({
     setWatch("");
   }
   function choose(item?: Revision) {
+    if (acting.current || watch) return;
     if (!dirty || confirm("Отменить несохранённые изменения?")) open(item);
   }
   async function act(run: () => Promise<void>) {
+    if (acting.current) return;
+    acting.current = true;
     setBusy(true);
+    setDisconnected("");
     setError("");
     try {
       await run();
+      pendingWrite.current = undefined;
     } catch (e) {
       setError(
         e instanceof SyntaxError
@@ -282,18 +296,21 @@ export default function Library({
           : messageOf(e),
       );
     } finally {
+      acting.current = false;
       setBusy(false);
     }
   }
   async function post(url: string, body: object = {}) {
+    const attempt = libraryRequest(url, body, pendingWrite.current);
+    pendingWrite.current = attempt;
     return request<Receipt>("/" + url, {
       method: "POST",
       headers: {
         "X-CSRF-Token": session.csrf_token,
-        "Idempotency-Key": requestKey(),
+        "Idempotency-Key": attempt.key,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(body),
+      body: attempt.body,
     });
   }
   function track(result: Receipt) {
@@ -358,22 +375,31 @@ export default function Library({
     });
   }
   async function importSource(file: File) {
+    if (acting.current || watch) return;
+    acting.current = true;
+    setBusy(true);
+    setDisconnected("");
     try {
       if (file.size > 262144) throw new Error();
       const text = sourceText(await file.arrayBuffer());
       if (dirty && !confirm("Заменить текущий текст содержимым файла?")) return;
       setSource(text);
       setEditorKey((v) => v + 1);
-      if (!name) setName(file.name.replace(/\.[^.]+$/, ""));
+      if (!name) setName(file.name.replace(/\.[^.]+$/, "").slice(0, 120));
       setError("");
     } catch {
       setError("Нужен файл UTF-8 размером до 256 КиБ.");
+    } finally {
+      acting.current = false;
+      setBusy(false);
     }
   }
   const list = filterVersions(items, query, filter);
   const locked = busy || !!watch;
   const runtime = selected?.purpose === "runtime";
-  const canTest = (modules && mode !== "module") || (!!selected && !dirty);
+  const canTest =
+    (modules && mode !== "module") ||
+    (!!selected && !dirty && (!modules || !!envID));
   return (
     <main className="wrap library">
       <div className="lib-heading">
@@ -439,9 +465,25 @@ export default function Library({
           </div>
         </aside>
         <div className="lib-content">
-          {error && <Notice>{error}</Notice>}
+          {error && (
+            <Notice
+              retry={
+                disconnected
+                  ? () => {
+                      setWatch(disconnected);
+                      setDisconnected("");
+                      setError("");
+                    }
+                  : undefined
+              }
+            >
+              {disconnected &&
+                "Не удалось обновить состояние операции. Повторите получение статуса. "}
+              {error}
+            </Notice>
+          )}
           {admin && env && (
-            <section className="panel">
+            <section className="panel" inert={busy}>
               <h2>Интерпретаторы</h2>
               <p>Установка в отдельный образ для модулей.</p>
               <div className="lib-actions">
@@ -469,7 +511,7 @@ export default function Library({
             </section>
           )}
           {edit || selected ? (
-            <section className="panel">
+            <section className="panel" inert={busy}>
               <div className="lib-heading">
                 <h2>
                   {selected
@@ -545,6 +587,18 @@ export default function Library({
                       />
                     </label>
                   </div>
+                  {modules && !envID && edit && (
+                    <p className="lib-hint">
+                      Для проверки и запуска выберите готовое окружение. Без
+                      него можно сохранить черновик.
+                      {admin && !envs.length && (
+                        <>
+                          {" "}
+                          <a href="#/environments">Перейти к окружениям</a>
+                        </>
+                      )}
+                    </p>
+                  )}
                   {env && (
                     <>
                       <p>
@@ -641,7 +695,7 @@ export default function Library({
                 {edit && !env && selected && !selected.published && (
                   <button
                     className="outline"
-                    disabled={locked || dirty}
+                    disabled={locked || dirty || (modules && !envID)}
                     onClick={() => manage("validate")}
                   >
                     Проверить
@@ -673,7 +727,7 @@ export default function Library({
             <p className="panel">Выберите версию в библиотеке.</p>
           )}
           {trial && !env && (
-            <section className="panel">
+            <section className="panel" inert={busy}>
               <h2>Пробный запуск</h2>
               <p>
                 Результат виден автору и администратору 24 часа. История анализа

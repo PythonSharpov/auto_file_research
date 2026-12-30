@@ -3,17 +3,23 @@ import { messageOf } from "./api";
 
 export const POLL_LIMIT = 40;
 const noPolling = () => false;
+type Loader<T> = (signal: AbortSignal) => Promise<T>;
+
+interface Page<T> {
+  load: Loader<T>;
+  revision: number;
+  data?: T;
+  error?: string;
+  paused?: boolean;
+}
 
 export function useData<T>(
-  load: (signal: AbortSignal) => Promise<T>,
+  load: Loader<T>,
   polling: (data: T) => boolean = noPolling,
   interval = 2500,
 ) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState("");
+  const [page, setPage] = useState<Page<T>>();
   const [revision, setRevision] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [loading, setLoading] = useState(true);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -23,31 +29,35 @@ export function useData<T>(
       try {
         const result = await load(signal);
         if (signal.aborted) return;
-        setData(result);
-        setError("");
-        if (polling(result)) {
-          if (++tries < POLL_LIMIT) timer = window.setTimeout(read, interval);
-          else setPaused(true);
-        }
+        const again = polling(result);
+        const paused = again && ++tries >= POLL_LIMIT;
+        setPage({ load, revision, data: result, paused });
+        if (again && !paused) timer = window.setTimeout(read, interval);
       } catch (cause) {
-        if (!signal.aborted) setError(messageOf(cause));
-      } finally {
-        if (!signal.aborted) setLoading(false);
+        if (!signal.aborted)
+          setPage((old) => ({
+            load,
+            revision,
+            error: messageOf(cause),
+            data: old?.load === load ? old.data : undefined,
+          }));
       }
     }
-    setLoading(true);
-    setPaused(false);
     void read();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
   }, [load, polling, revision, interval]);
+  // Keep the content during a refresh, never a cursor or error from another page.
+  const same = page?.load === load;
+  const loading = !same || page?.revision !== revision;
   return {
-    data,
+    data: same ? page?.data : undefined,
+    previous: page?.data,
     loading,
-    paused,
-    error,
+    paused: !loading && !!page?.paused,
+    error: loading ? "" : (page?.error ?? ""),
     refresh: () => setRevision((n) => n + 1),
   };
 }
@@ -57,8 +67,12 @@ export function useCursor() {
   return {
     page: stack.length,
     cursor: stack.at(-1) ?? "",
-    back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
-    next: (cursor: string) => setStack((s) => [...s, cursor]),
+    back: () =>
+      setStack((s) => (s === stack && s.length > 1 ? s.slice(0, -1) : s)),
+    next: (cursor: string) =>
+      setStack((s) =>
+        s === stack && s.at(-1) !== cursor ? [...s, cursor] : s,
+      ),
     reset: () => setStack([""]),
   };
 }

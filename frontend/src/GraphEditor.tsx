@@ -42,7 +42,9 @@ import {
   type GraphVersionInfo,
 } from "./graphEditorApi";
 import { versions as libraryVersions, type Revision } from "./libraryModel";
+import { arrangeGraph, nextStepPosition } from "./graphLayout";
 import "./graphEditor.css";
+import "./graph-polish.css";
 
 const emptyPath: string[] = [];
 const emptyDocuments: Record<string, GraphDocument> = {};
@@ -174,6 +176,7 @@ export default function GraphEditor({
   const [error, setError] = useState("");
   const [create, setCreate] = useState(false);
   const [busy, setBusy] = useState(false);
+  const creating = useRef(false);
   const [retry, setRetry] = useState(0);
   const writes = useMemo(
     () => graphWrites(session.csrf_token),
@@ -244,10 +247,13 @@ export default function GraphEditor({
   }, [category, id, version, canEdit, retry]);
 
   async function createDocument(name: string) {
+    if (creating.current) return;
+    creating.current = true;
+    const origin = location.hash;
     setBusy(true);
     setError("");
     try {
-      const start = newNode("Start", 0);
+      const start = newNode("Start");
       const created = await writes.create(
         category,
         name,
@@ -266,11 +272,13 @@ export default function GraphEditor({
               },
             },
       );
-      location.hash = graphHash(category, created.id);
+      if (location.hash === origin)
+        location.hash = graphHash(category, created.id);
       setCreate(false);
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
+      creating.current = false;
       setBusy(false);
     }
   }
@@ -334,12 +342,48 @@ export default function GraphEditor({
         />
       ) : (
         !error && (
-          <div className="graph-empty">
-            {category === "groups"
-              ? "Здесь будут переиспользуемые группы."
-              : "Первый граф может создать редактор или администратор."}{" "}
-            {canEdit && "Создайте первый черновик, чтобы собрать схему."}
-          </div>
+          <section className="graph-empty">
+            <h2>
+              {category === "groups"
+                ? "Групп пока нет"
+                : "Схема обработки пока не создана"}
+            </h2>
+            {category === "groups" ? (
+              <p>
+                Группа объединяет несколько узлов. После публикации её можно
+                использовать в разных ветвях графа.
+              </p>
+            ) : (
+              <p>
+                Схема определяет, какие правила и действия выполняются при
+                поступлении нового файла.
+              </p>
+            )}
+            {canEdit ? (
+              <ol>
+                <li>
+                  {category === "groups"
+                    ? "Нажмите «Новая группа» и добавьте выходы."
+                    : "Нажмите «Новый граф». Узел «Старт» появится автоматически."}
+                </li>
+                <li>
+                  {category === "groups"
+                    ? "Соедините первый узел с узлами возврата."
+                    : "Добавьте условие или действие и укажите цель для каждого выхода."}
+                </li>
+                <li>
+                  {category === "groups"
+                    ? "Сохраните группу и проверьте её перед публикацией."
+                    : "Проверьте черновик на образце. Новые файлы пойдут по схеме после активации администратором."}
+                </li>
+              </ol>
+            ) : (
+              <p>
+                Редактор готовит черновик, а администратор публикует его для
+                всей команды.
+              </p>
+            )}
+          </section>
         )
       )}
       {create && (
@@ -405,15 +449,13 @@ function toggle(values: string[], key: string) {
     : [...values, key];
 }
 
-function newNode(kind: string, index: number, area?: string): GraphNode {
+function newNode(kind: string, area?: string): GraphNode {
   return {
     id: requestKey(),
     kind,
     name: kindLabels[kind],
-    x: area ? 42 + (index % 2) * 200 : 36 + (index % 4) * 205,
-    y: area
-      ? 70 + Math.floor(index / 2) * 155
-      : 70 + Math.floor(index / 4) * 155,
+    x: 36,
+    y: 70,
     area_id: area,
     ...(kind === "YaraCondition" ? { policy: "ANY", rule_ids: [] } : {}),
     ...(kind === "End" ? { outcome: "success" } : {}),
@@ -428,6 +470,13 @@ function addNode(
   return {
     ...document,
     nodes: [...document.nodes, node],
+    areas: node.area_id
+      ? document.areas.map((area) =>
+          area.id === node.area_id
+            ? { ...area, height: Math.max(area.height, (node.y ?? 0) + 175) }
+            : area,
+        )
+      : document.areas,
     starts:
       node.kind === "Start"
         ? [...document.starts, { id: node.id, active: true }]
@@ -462,6 +511,7 @@ function GraphWorkspace({
   const [lastView, setLastView] = useState<View>();
   const [center, setCenter] = useState<CenterRequest>();
   const [mobile, setMobile] = useState("canvas");
+  const [expanded, setExpanded] = useState(false);
   const [baseline, setBaseline] = useState(initial.document);
   const [draft, setDraft] = useState(initial.document);
   const current = useRef(draft);
@@ -569,6 +619,13 @@ function GraphWorkspace({
       /* View still works without storage. */
     }
   }, [viewKey, view]);
+  // Find is scoped to a saved revision. Its cursor and results must not leak
+  // across a save or a reload from a conflicting newer draft.
+  useEffect(() => {
+    searchRequest.current?.abort();
+    setSearchBusy(false);
+    setMatches(undefined);
+  }, [baseline]);
   useEffect(() => {
     dirtyNow.current = dirty;
     function protect(event: BeforeUnloadEvent) {
@@ -732,6 +789,8 @@ function GraphWorkspace({
     setRedo((prior) => [...prior, draft]);
     setIssues([]);
     current.current = previous;
+    dirtyNow.current = previous !== baseline;
+    setMessage("");
     setDraft(previous);
     setUndo((prior) => prior.slice(0, -1));
     setYara(undefined);
@@ -744,6 +803,8 @@ function GraphWorkspace({
     setRedo((prior) => prior.slice(0, -1));
     setIssues([]);
     current.current = next;
+    dirtyNow.current = next !== baseline;
+    setMessage("");
     setDraft(next);
     setYara(undefined);
   }
@@ -816,8 +877,15 @@ function GraphWorkspace({
   async function check() {
     const revision = await saveDraft();
     if (revision === undefined || !open.current) return;
+    const checked = current.current;
     const result = await writes.validate(path, revision);
     if (!open.current) return;
+    if (checked !== current.current) {
+      setMessage(
+        "Черновик изменился во время проверки. Проверьте последние правки ещё раз.",
+      );
+      return;
+    }
     setIssues(result.issues);
     setMessage(
       result.valid
@@ -883,6 +951,7 @@ function GraphWorkspace({
     setLastView(view);
     setView((prior) => ({ ...prior, area: idToFind, selected: [] }));
     setCenter({ area: idToFind });
+    setMobile("details");
   }
 
   function returnView() {
@@ -903,11 +972,11 @@ function GraphWorkspace({
   function add(kind: string, from?: GraphNode, fromPort?: string) {
     if (!editable) return;
     try {
-      const result = newNode(
-        kind,
-        draft.nodes.length,
-        from?.area_id ?? (area ? area.id : undefined),
-      );
+      const target = from?.area_id ?? area?.id;
+      const result = {
+        ...newNode(kind, target),
+        ...nextStepPosition(current.current, target),
+      };
       let next = addNode(current.current, result, groupView);
       if (from && fromPort)
         next = connectGraph(
@@ -1095,7 +1164,8 @@ function GraphWorkspace({
   }
 
   async function extract(name: string, publish: boolean) {
-    const plan = planGroupExtraction(current.current, selectedIds, name);
+    const source = current.current;
+    const plan = planGroupExtraction(source, selectedIds, name);
     const input =
       plan.incoming
         .map((edge) => `${edge.from_id}.${edge.port} → ${edge.to_id}`)
@@ -1124,6 +1194,7 @@ function GraphWorkspace({
     setMessage(`Черновик группы «${name}» создан.`);
     const groupPath = documentPath("groups", created.id);
     const validation = await writes.validate(groupPath, created.revision);
+    if (!open.current) return;
     if (!validation.valid)
       throw new Error(
         validation.issues.map((issue) => issue.message).join(" "),
@@ -1143,6 +1214,13 @@ function GraphWorkspace({
         label: name,
       },
     ]);
+    if (current.current !== source) {
+      setMessage(
+        `Группа «${name}» опубликована. Черновик изменился, добавьте группу вручную.`,
+      );
+      setModal(undefined);
+      return;
+    }
     apply(replaceWithGroup(current.current, plan, published.version_id));
     focusNode(plan.call.id, view.path, plan.call.area_id);
     setModal(undefined);
@@ -1333,6 +1411,7 @@ function GraphWorkspace({
                     void act(async () => {
                       const revision = await check();
                       if (revision === undefined) return;
+                      const submitted = current.current;
                       const published = await writes.publish(path, revision);
                       if (!open.current) return;
                       setVersions((prior) => [
@@ -1341,6 +1420,12 @@ function GraphWorkspace({
                           (item) => item.version_id !== published.version_id,
                         ),
                       ]);
+                      if (current.current !== submitted) {
+                        setMessage(
+                          `Опубликована ревизия ${revision}. Более поздние правки остались в черновике.`,
+                        );
+                        return;
+                      }
                       location.hash = graphHash(
                         category,
                         id,
@@ -1459,7 +1544,10 @@ function GraphWorkspace({
           </button>
         ))}
       </div>
-      <div className="graph-workspace" data-panel={mobile}>
+      <div
+        className={`graph-workspace${expanded ? " graph-expanded" : ""}`}
+        data-panel={mobile}
+      >
         <aside
           className="graph-panel graph-navigation"
           aria-label="Области и узлы"
@@ -1485,6 +1573,9 @@ function GraphWorkspace({
             >
               Найти
             </button>
+            {dirty && query.trim() && (
+              <small>Поиск ведётся в сохранённой ревизии.</small>
+            )}
           </form>
           {matches && (
             <div className="graph-search-results" aria-live="polite">
@@ -1558,6 +1649,7 @@ function GraphWorkspace({
                   <button
                     className="graph-list-item"
                     key={start.id}
+                    aria-pressed={selectedIds.includes(start.id)}
                     onClick={() =>
                       focusNode(start.id, view.path, item?.area_id)
                     }
@@ -1645,6 +1737,7 @@ function GraphWorkspace({
                 <button
                   className="graph-list-item"
                   key={item.id}
+                  aria-pressed={selectedIds.includes(item.id)}
                   onClick={() => focusNode(item.id, view.path, item.area_id)}
                 >
                   {item.name || kindLabels[item.kind]}
@@ -1662,6 +1755,19 @@ function GraphWorkspace({
                 : "Схема"}
             </span>
             <div className="graph-inline">
+              {editable && draft.nodes.length > 1 && (
+                <button
+                  type="button"
+                  title="Разместить узлы по ходу обработки. Отменяется одной правкой"
+                  disabled={busy}
+                  onClick={() => {
+                    apply(arrangeGraph(current.current, availablePorts));
+                    setCenter({});
+                  }}
+                >
+                  Упорядочить схему
+                </button>
+              )}
               <button onClick={() => setCenter({})}>Вписать схему</button>
               {node && (
                 <button onClick={() => setCenter({ node: node.id })}>
@@ -1671,6 +1777,16 @@ function GraphWorkspace({
               {lastView && (
                 <button onClick={returnView}>Вернуться к виду</button>
               )}
+              <button
+                className="graph-expand"
+                aria-pressed={expanded}
+                onClick={() => {
+                  setExpanded((prior) => !prior);
+                  setCenter({});
+                }}
+              >
+                {expanded ? "Показать панели" : "Скрыть панели"}
+              </button>
             </div>
           </div>
           {document ? (
@@ -1690,9 +1806,9 @@ function GraphWorkspace({
               viewport={view.viewport}
               center={center}
               onSelect={select}
-              onSelectArea={(areaId) =>
-                setView((prior) => ({ ...prior, area: areaId, selected: [] }))
-              }
+              onSelectArea={(areaId) => {
+                setView((prior) => ({ ...prior, area: areaId, selected: [] }));
+              }}
               onConnect={connect}
               onPosition={position}
               onViewport={(viewport) =>
@@ -1701,7 +1817,13 @@ function GraphWorkspace({
               onEdge={(edgeId) => {
                 const edge = document.edges.find((item) => item.id === edgeId);
                 if (edge)
-                  focusNode(edge.from_id, view.path, undefined, edge.port);
+                  focusNode(
+                    edge.from_id,
+                    view.path,
+                    document.nodes.find((item) => item.id === edge.from_id)
+                      ?.area_id,
+                    edge.port,
+                  );
               }}
             />
           ) : (
@@ -1757,6 +1879,7 @@ function GraphWorkspace({
               modules={modules}
               groups={groupOptions}
               editable={editable}
+              busy={busy}
               focusedPort={port}
               onChange={changeNode}
               onStart={(activeStart) =>
@@ -1960,7 +2083,21 @@ function GraphWorkspace({
               )}
             </div>
           ) : (
-            <p className="graph-panel-empty">Выберите узел или область.</p>
+            <div className="graph-panel-empty">
+              <h2>Параметры</h2>
+              <p>Выберите узел или область.</p>
+              {editable && (
+                <p>
+                  Перетащите линию от выхода к следующему узлу или укажите цель
+                  в параметрах.
+                </p>
+              )}
+              <p>
+                {editable
+                  ? "Чтобы переместить схему, удерживайте пробел и тяните полотно."
+                  : "Перетащите полотно, чтобы просмотреть ветви схемы."}
+              </p>
+            </div>
           )}
         </aside>
       </div>

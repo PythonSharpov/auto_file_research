@@ -103,33 +103,76 @@ func CompleteOperation(ctx context.Context, db *pgxpool.Pool, c Claim, code stri
 	return owned(ctx, db, c, func(tx pgx.Tx) error { return closeOperation(ctx, tx, c, code, result, manifest, true) })
 }
 
-// A live worker renews only while the runner is still reporting progress.
-// A missing runner fails explicitly. Losing contact after delivery retries.
+type operationMonitor struct {
+	claim    Claim
+	lastBusy time.Time
+}
+
+// Lock job then operation, just like acquisition and completion. A dispatch
+// or pulse committed while waiting must be visible to the timeout decision.
+func (m *operationMonitor) tick(ctx context.Context, db *pgxpool.Pool) (bool, error) {
+	c := m.claim
+	again := false
+	err := owned(ctx, db, c, func(tx pgx.Tx) error {
+		var assigned, healthy, overdue bool
+		err := tx.QueryRow(ctx, `SELECT dispatched_at IS NOT NULL,
+ coalesce(last_contact,claimed_at)>clock_timestamp()-interval '16 seconds',
+ claimed_at<clock_timestamp()-interval '10 minutes' FROM operations WHERE id=$1 AND ticket IS NOT NULL FOR UPDATE`, c.Task).Scan(&assigned, &healthy, &overdue)
+		if err != nil {
+			return err
+		}
+		// Workers can reserve more operations than there are runner slots.
+		// A busy runner is not an outage. Only dispatched operations or live
+		// external graph steps count; waiting claims cannot prop each other up.
+		if !assigned && !overdue {
+			var busy bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM jobs j WHERE j.worker_id IS NOT NULL AND j.lease_until>now()
+ AND (j.external_step OR EXISTS (
+   SELECT FROM operations o WHERE o.id=CASE WHEN j.kind IN ('build','validate','trial') THEN j.task_key::uuid END
+   AND o.kind=j.kind
+   AND o.ticket IS NOT NULL AND o.dispatched_at IS NOT NULL
+   AND o.last_contact>clock_timestamp()-interval '16 seconds')))`).Scan(&busy)
+			if err != nil {
+				return err
+			}
+			if busy {
+				m.lastBusy = time.Now()
+			}
+			healthy = healthy || time.Since(m.lastBusy) < 16*time.Second
+		}
+		if overdue || !healthy {
+			if assigned && !overdue && c.Attempt < maxAttempts {
+				if _, err := tx.Exec(ctx, "UPDATE operations SET ticket=NULL WHERE id=$1", c.Task); err != nil {
+					return err
+				}
+				return retryLocked(ctx, tx, c, time.Second)
+			}
+			return closeOperation(ctx, tx, c, "runner_unavailable", nil, nil, true)
+		}
+		again = true
+		return renewLocked(ctx, tx, c)
+	})
+	return again && err == nil, err
+}
+
 func supervise(ctx context.Context, db *pgxpool.Pool, c Claim) error {
+	m := operationMonitor{claim: c}
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-ticker.C:
 		}
-		var assigned, healthy, overdue bool
-		err := db.QueryRow(ctx, `SELECT dispatched_at IS NOT NULL,
- coalesce(last_contact,claimed_at)>clock_timestamp()-interval '16 seconds',
- claimed_at<clock_timestamp()-interval '10 minutes' FROM operations WHERE id=$1 AND ticket IS NOT NULL`, c.Task).Scan(&assigned, &healthy, &overdue)
-		if err != nil {
-			return err
-		}
-		if overdue || !healthy {
-			if assigned && !overdue && c.Attempt < maxAttempts {
-				return Retry(ctx, db, c, time.Second)
-			}
-			return CompleteOperation(ctx, db, c, "runner_unavailable", nil, nil)
-		}
-		if err = Renew(ctx, db, c); err != nil {
+		again, err := m.tick(ctx, db)
+		if err != nil || !again {
 			return err
 		}
 	}
 }
+
 func ServeOperations(ctx context.Context, db *pgxpool.Pool, width int) {
 	for range width {
 		go func() {

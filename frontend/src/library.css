@@ -51,11 +51,11 @@
 .library-output {
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .library .panel {
   padding: 24px;
-  grid-template-columns: minmax(0, 1fr);
 }
 .library .panel > button {
   justify-self: start;
@@ -63,11 +63,41 @@
 .lib-actions {
   flex-wrap: wrap;
 }
+.lib-actions > *,
+.library .panel > button,
+.library-output > button {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lib-actions button:not(.primary, .outline),
+.lib-heading button:not(.primary, .outline) {
+  min-height: 36px;
+  padding: 6px 10px;
+  background: var(--light);
+  font-size: 14px;
+}
+.lib-actions button:not(.primary, .outline):enabled:hover,
+.lib-heading button:not(.primary, .outline):enabled:hover {
+  background: #dce5ff;
+}
+.library .lib-hint {
+  font-size: 14px;
+}
+.library .lib-hint a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .lib-list {
   max-height: 62vh;
   overflow: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+}
+.lib-list button > span {
+  min-width: 0;
 }
 .lib-list button {
   justify-content: space-between;
@@ -135,6 +165,7 @@
   border-radius: 10px;
   overflow: hidden;
   font-size: 14px;
+  min-width: 0;
 }
 .source-editor .cm-scroller {
   min-height: 180px;
@@ -187,5 +218,38 @@
   }
   .lib-list {
     max-height: 196px;
+  }
+}
+@media (max-width: 600px) {
+  .library-nav .wrap {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    padding-block: 4px;
+  }
+  .library-nav a {
+    border: 0;
+    padding: 10px 0;
+    border-radius: 8px;
+    font-size: clamp(12px, 3.25vw, 14px);
+  }
+  .library-nav [aria-current] {
+    background: var(--light);
+  }
+  .library-nav a:focus-visible {
+    outline-offset: -3px;
+  }
+  .library .lib-actions {
+    gap: 8px;
+  }
+  .library .lib-actions .primary {
+    flex-grow: 1;
+  }
+  .library-output {
+    padding: 16px;
+  }
+  .library .lib-fields label input,
+  .library .lib-fields label select {
+    font-size: 16px;
   }
 }

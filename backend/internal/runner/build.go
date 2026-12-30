@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -93,6 +94,28 @@ func (c *client) buildImage(ctx context.Context, dir string, in executor.Input) 
 	return executor.Output{Payload: b}
 }
 
+// The probe only imports catalog packages in a fresh read-only container.
+// Never repeat an installation, user module, or failed isolation check here.
+func imageProbe(ctx context.Context, run func() executor.Output) executor.Output {
+	for attempt := 1; ; attempt++ {
+		out := run()
+		switch out.Error {
+		case "":
+			return out
+		case "timeout", "runner_unavailable":
+			log.Printf("image probe attempt=%d reason=%s", attempt, out.Error)
+			if attempt == 1 && ctx.Err() == nil {
+				continue
+			}
+		case "isolation_unavailable", "invalid_result", "memory_limit":
+			log.Printf("image probe attempt=%d reason=%s", attempt, out.Error)
+		default:
+			log.Printf("image probe attempt=%d reason=other", attempt)
+		}
+		return out
+	}
+}
+
 func (c *client) makeImage(ctx context.Context, dir, version string, lock map[string]executor.Wheel) (manifest, error) {
 	base := executor.Images[version]
 	m := manifest{Base: base, Wheels: lock}
@@ -146,8 +169,14 @@ func (c *client) makeImage(ctx context.Context, dir, version string, lock map[st
 	if writeInput(dir, "modules.json", data) != nil {
 		return m, errors.New("staging_failed")
 	}
-	probe := c.run(ctx, dir, m.Image, "probe.py", normal, executor.Input{})
-	if probe.Error != "" || json.Unmarshal(probe.Payload, &m.Python) != nil || !strings.HasPrefix(m.Python, version+".") {
+	probe := imageProbe(ctx, func() executor.Output {
+		return c.run(ctx, dir, m.Image, "probe.py", normal, executor.Input{})
+	})
+	if probe.Error != "" {
+		return m, errors.New("probe_failed")
+	}
+	if json.Unmarshal(probe.Payload, &m.Python) != nil || !strings.HasPrefix(m.Python, version+".") {
+		log.Print("image probe reason=version_mismatch")
 		return m, errors.New("probe_failed")
 	}
 	return m, nil

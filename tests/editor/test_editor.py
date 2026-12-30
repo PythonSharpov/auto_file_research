@@ -23,6 +23,24 @@ def canvas_node(page, ident):
     return page.locator(f'.react-flow__node[data-id="{ident}"]')
 
 
+def viewport(page):
+    # React Flow pans asynchronously. Capture translation and zoom once settled.
+    return page.locator(".react-flow__viewport").evaluate("""async view => {
+        let stable = 0, last;
+        for (let frame = 0; frame < 120; frame++) {
+            await new Promise(requestAnimationFrame);
+            const current = view.style.transform;
+            stable = current === last ? stable + 1 : 0;
+            if (stable >= 6) {
+                const matrix = new DOMMatrix(current);
+                return [matrix.e, matrix.f, matrix.a];
+            }
+            last = current;
+        }
+        throw Error("Viewport did not settle");
+    }""")
+
+
 def canvas_title(page, label):
     canvas = page.get_by_label("Полотно графа", exact=True)
     return canvas.locator(".react-flow__node").filter(has=page.get_by_text(label, exact=True))
@@ -258,6 +276,30 @@ def test_keyboard_move_survives_undo_save_and_reload(page, admin_api):
     assert admin_api.get(f"graphs/{graph}/draft") == saved
 
 
+def test_edits_during_validation_do_not_publish_an_older_revision(page, admin_api):
+    graph = admin_api.draft(graph_document())
+    page.goto(f"/#/graphs/{graph}")
+    page.get_by_role("button", name="Начало Включён").click()
+    pending = []
+    url = f"**/graphs/{graph}/validate"
+    page.route(url, lambda route: pending.append(route), times=1)
+    with page.expect_request(url):
+        page.get_by_role("button", name="Опубликовать", exact=True).click()
+    name = page.get_by_label("Имя узла", exact=True)
+    name.fill("Правка после запроса")
+    route, = pending
+    response = route.fetch()
+    assert response.ok and response.json()["valid"]
+    route.fulfill(response=response)
+    expect(page.locator(".graph-message")).to_contain_text("Черновик изменился")
+    expect(name).to_have_value("Правка после запроса")
+    assert not admin_api.get(f"graphs/{graph}/versions")["items"]
+    saved = expect_draft_write(
+        page, graph, 200, page.get_by_role("button", name="Сохранить", exact=True).click
+    )
+    assert saved["document"]["nodes"][0]["name"] == "Правка после запроса"
+
+
 def test_new_group_version_preserves_edits_made_while_loading(page, admin_api):
     group = {
         "schema_version": "Graph/v1",
@@ -297,12 +339,14 @@ def test_new_group_version_preserves_edits_made_while_loading(page, admin_api):
     page.route(url, lambda route: pending.append(route), times=1)
     with page.expect_request(url):
         select.select_option(second)
+    expect(select).to_be_disabled()
     name.fill("Новое имя")
     route, = pending
     response = route.fetch()
     assert response.ok
     route.fulfill(response=response)
     expect(select).to_have_value(second)
+    expect(select).to_be_enabled()
     expect(name).to_have_value("Новое имя")
     saved = expect_draft_write(
         page, graph, 200, page.get_by_role("button", name="Сохранить", exact=True).click

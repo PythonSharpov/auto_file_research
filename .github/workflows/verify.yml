@@ -2,6 +2,7 @@ name: Verify
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
   push:
     branches: [main]
@@ -12,7 +13,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -21,11 +22,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           path: afr project
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Validate CLI and install from scratch
         run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+          test -z "$(git status --porcelain)"
           bash -n ./afr
+          bash -n tests/acceptance/run.sh
+          bash -n tests/acceptance/upgrades.sh
           ./afr doctor
           ./afr setup
           sed -i "s|^WATCH_DIR=.*|WATCH_DIR=$RUNNER_TEMP/afr inbox|" .env
@@ -52,11 +60,24 @@ jobs:
           curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
           curl -fsS http://127.0.0.1:8080/ | grep -q '<html'
 
-      - name: Check migrations, Go race detector, Docker sandbox, runtime recovery, graph engine, editor and archive search
-        run: ./afr verify
-
-      - name: Verify the original stack, watch directory and restart
+      - name: Run ./afr verify beside the original stack and exercise its watcher, runner and restart
         run: |
+          ./afr runner >"$RUNNER_TEMP/afr-runner.log" 2>&1 &
+          pid=$!
+          stop_runner() {
+            kill -TERM "$pid" 2>/dev/null || true
+            wait "$pid" || true
+          }
+          trap stop_runner EXIT
+          for _ in {1..480}; do
+            if grep -q 'runner ready' "$RUNNER_TEMP/afr-runner.log"; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          grep -q 'runner ready' "$RUNNER_TEMP/afr-runner.log"
+          ./afr verify
+          kill -0 "$pid"
+          test -z "$(docker ps -aq --filter name=afr-test-)"
           api=http://127.0.0.1:8080/api/v1
           key=$(cat "$RUNNER_TEMP/ci-key")
           auth="Authorization: Bearer $key"
@@ -74,6 +95,20 @@ jobs:
             sleep 1
           done
           test -n "$run_id"
+          scan=$(curl -fsS -H "$auth" -H "Idempotency-Key: $(openssl rand -hex 16)" \
+            -H 'Content-Type: application/json' \
+            -d '{"source":"rule ci { strings: $a = \"AFR CI synthetic sample\" condition: $a }"}' \
+            "$api/search/yara" | jq -er .job_id)
+          for _ in {1..90}; do
+            summary=$(curl -fsS -H "$auth" "$api/search/yara/$scan")
+            if jq -e '.remaining == 0' <<<"$summary" >/dev/null; then break; fi
+            sleep 1
+          done
+          jq -e '.total == 1 and .matched == 1 and .remaining == 0' <<<"$summary"
+          curl -fsS -H "$auth" "$api/search/yara/$scan/results?outcome=match" |
+            jq -e --arg sha "$sha" '[.items[].sha256] == [$sha]'
+          trap - EXIT
+          stop_runner
           ./afr down
           ./afr setup
           ./afr up
@@ -81,6 +116,39 @@ jobs:
           ./afr reconcile
           test -f "$file"
           test -z "$(git status --porcelain)"
+
+      - name: Check single-command startup, exclusive ownership and clean shutdown
+        run: |
+          ./afr down
+          log="$RUNNER_TEMP/afr-start.log"
+          ./afr start </dev/null >"$log" 2>&1 &
+          pid=$!
+          stop_local() {
+            kill -TERM "$pid" 2>/dev/null || true
+            wait "$pid" || test "$?" -eq 143
+          }
+          trap stop_local EXIT
+          for _ in {1..480}; do
+            if grep -q '^AFR ready:' "$log"; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          grep -q '^AFR ready:' "$log"
+          if ./afr start </dev/null; then exit 1; fi
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          trap - EXIT
+          stop_local
+          test -z "$(docker compose ps -q)"
+          test -f "$RUNNER_TEMP/afr inbox/ci.txt"
+          test -z "$(git status --porcelain)"
+
+      - name: Save synthetic acceptance evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          path: afr project/test-results/acceptance.*
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Stop the local stack
         if: always() && hashFiles('afr project/.env') != ''

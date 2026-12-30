@@ -112,9 +112,9 @@ export function Archive({ csrf }: { csrf?: string }) {
                 </li>
               ))}
             </ul>
-            <Pagination nav={nav} next={data.next_cursor} />
           </>
         )}
+        <Pagination nav={nav} next={data?.next_cursor} />
       </section>
     </main>
   );

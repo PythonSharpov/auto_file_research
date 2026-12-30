@@ -20,6 +20,7 @@ export type InspectorProps = {
   modules: Revision[];
   groups: GroupOption[];
   editable: boolean;
+  busy: boolean;
   focusedPort: string;
   onChange: (node: GraphNode) => void;
   onStart: (active: boolean) => void;
@@ -48,6 +49,7 @@ export function NodeInspector({
   modules,
   groups,
   editable,
+  busy,
   focusedPort,
   onChange,
   onStart,
@@ -261,7 +263,7 @@ export function NodeInspector({
             Версия модуля
             <select
               value={node.module_id ?? ""}
-              disabled={!editable}
+              disabled={!editable || busy}
               onChange={(e) => onModuleVersion(e.target.value)}
             >
               <option value="">Выберите модуль</option>
@@ -349,7 +351,7 @@ export function NodeInspector({
           <label>
             Версия группы
             <select
-              disabled={!editable}
+              disabled={!editable || busy}
               value={node.group_id ?? ""}
               onChange={(event) => onGroupVersion(event.target.value)}
             >

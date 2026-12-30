@@ -115,9 +115,11 @@ export function Modal({
 export function Pagination({
   nav,
   next,
+  onNavigate,
 }: {
   nav: ReturnType<typeof useCursor>;
   next?: string | null;
+  onNavigate?: () => void;
 }) {
   if (nav.page === 1 && !next) return null;
   return (
@@ -125,7 +127,10 @@ export function Pagination({
       <button
         className="icon"
         disabled={nav.page === 1}
-        onClick={nav.back}
+        onClick={() => {
+          onNavigate?.();
+          nav.back();
+        }}
         aria-label="Предыдущая страница"
       >
         <ChevronLeft />
@@ -134,7 +139,11 @@ export function Pagination({
       <button
         className="icon"
         disabled={!next}
-        onClick={() => next && nav.next(next)}
+        onClick={() => {
+          if (!next) return;
+          onNavigate?.();
+          nav.next(next);
+        }}
         aria-label="Следующая страница"
       >
         <ChevronRight />

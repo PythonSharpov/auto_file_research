@@ -27,6 +27,14 @@ export type PersonalKey = Get<"/api/v1/keys">["items"][number];
 export type UploadItem = Get<"/api/v1/files/{sha256}/uploads">["items"][number];
 
 const root = "/api/v1";
+// Requests from a previous login may finish after a new session has opened.
+let sessionGeneration = 0;
+
+function assertCurrent(signal: AbortSignal, generation: number) {
+  signal.throwIfAborted();
+  if (generation !== sessionGeneration)
+    throw new DOMException("Session changed", "AbortError");
+}
 const networkMessage =
   "Нет ответа от сервера. Проверьте соединение и повторите запрос.";
 
@@ -84,20 +92,29 @@ export async function request<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const timeout = AbortSignal.timeout(30000);
+  const generation = sessionGeneration;
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout;
   const response = await fetch(root + url, {
     ...options,
     cache: "no-store",
-    signal: options.signal
-      ? AbortSignal.any([options.signal, timeout])
-      : timeout,
+    signal,
   });
-  if (!response.ok)
-    throw failure(
-      response.status,
-      url,
-      await response.json().catch(() => null),
-    );
-  return response.status === 204 ? (undefined as T) : await response.json();
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    assertCurrent(signal, generation);
+    throw failure(response.status, url, body);
+  }
+  const result = response.status === 204 ? undefined : await response.json();
+  assertCurrent(signal, generation);
+  if (
+    url === "/auth/login" ||
+    url === "/auth/logout" ||
+    url === "/auth/password"
+  )
+    sessionGeneration++;
+  return result as T;
 }
 
 function post<T>(url: string, csrf: string, key?: string) {
@@ -180,6 +197,8 @@ export function upload(
   signal: AbortSignal,
 ) {
   return new Promise<Batch>((resolve, reject) => {
+    const generation = sessionGeneration;
+    signal.throwIfAborted();
     const data = new FormData();
     for (const file of files) data.append("files", file);
     const xhr = new XMLHttpRequest();
@@ -193,6 +212,12 @@ export function upload(
         onProgress(Math.round((loaded * 100) / total));
     };
     xhr.onload = () => {
+      try {
+        assertCurrent(signal, generation);
+      } catch (error) {
+        reject(error);
+        return;
+      }
       if (
         xhr.status >= 200 &&
         xhr.status < 300 &&

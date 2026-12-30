@@ -311,7 +311,13 @@ export function Card({
     },
     [sha, nav.cursor],
   );
-  const { data, loading, paused, error, refresh } = useData(load, shouldPoll);
+  const { data, previous, loading, paused, error, refresh } = useData(
+    load,
+    shouldPoll,
+  );
+  // Paging the run history must not reset the independent upload history.
+  const file =
+    data?.file ?? (previous?.file.sha256 === sha ? previous.file : undefined);
   const key = useRef<string | null>(null);
   const [dialog, setDialog] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -342,22 +348,21 @@ export function Card({
         {backTo ? "К поиску" : "К архиву"}
       </a>
       {error && <Notice retry={refresh}>{error}</Notice>}
-      {loading && !data && <Loading />}
-      {data && (
+      {error && !file && <Pagination nav={nav} />}
+      {loading && !file && <Loading />}
+      {file && (
         <>
           <div className="row card-head">
             <div className="identity">
-              <FileGlyph format={data.file.format} />
+              <FileGlyph format={file.format} />
               <h1>
-                <bdi>{data.file.name}</bdi>
+                <bdi>{file.name}</bdi>
               </h1>
             </div>
             {csrf && canAnalyze && (
               <button
                 className="primary"
-                disabled={
-                  submitting || loading || pending(data.file.latest_run)
-                }
+                disabled={submitting || loading || pending(file.latest_run)}
                 onClick={() => setDialog(true)}
               >
                 <RotateCw />
@@ -373,7 +378,7 @@ export function Card({
                 /^\d+$/.test(position) && (
                   <LinkedUpload id={batchId} position={position} sha={sha} />
                 )}
-              <Metadata file={data.file} />
+              <Metadata file={file} />
               <Uploads sha={sha} />
             </div>
             <section className="panel history">
@@ -386,9 +391,11 @@ export function Card({
                   Автообновление остановлено. Обновите историю вручную.
                 </p>
               )}
-              {data.runs.items.length === 0 && <p>Запуски ещё не созданы.</p>}
+              {loading && !data && <Loading />}
+              {data?.runs.items.length === 0 && <p>Запуски ещё не созданы.</p>}
               <ul>
-                {runId &&
+                {data &&
+                  runId &&
                   !data.runs.items.some((run) => run.run_id === runId) && (
                     <LinkedRun
                       key={runId}
@@ -398,7 +405,7 @@ export function Card({
                       activationId={activationId}
                     />
                   )}
-                {data.runs.items.map((run) => (
+                {data?.runs.items.map((run) => (
                   <Analysis
                     key={run.run_id}
                     run={run}
@@ -410,7 +417,7 @@ export function Card({
                   />
                 ))}
               </ul>
-              <Pagination nav={nav} next={data.runs.next_cursor} />
+              <Pagination nav={nav} next={data?.runs.next_cursor} />
             </section>
           </div>
           {dialog && csrf && canAnalyze && (
@@ -420,8 +427,8 @@ export function Card({
               busy={submitting}
             >
               <p>
-                Файл «<bdi>{data.file.name}</bdi>» снова попадёт в очередь.
-                Ранее полученные результаты сохранятся.
+                Файл «<bdi>{file.name}</bdi>» снова попадёт в очередь. Ранее
+                полученные результаты сохранятся.
               </p>
               {issue && <Notice>{issue}</Notice>}
               <div className="actions">

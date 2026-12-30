@@ -1,0 +1,5 @@
+services:
+  browser:
+    volumes:
+      - ./tests/acceptance:/tests/acceptance:ro
+      - "${AFR_EVIDENCE:?}:/evidence"

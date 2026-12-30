@@ -102,11 +102,12 @@ func StepContact(ctx context.Context, pool *pgxpool.Pool, jobID string, attempt 
 	c := Claim{Kind: "step", JobID: jobID, WorkerID: ticket, Attempt: attempt}
 	var in executor.Input
 	var preview bool
-	err := pool.QueryRow(ctx, `UPDATE jobs j SET lease_until=least(x.deadline,clock_timestamp()+interval '30 seconds')
- FROM executions x WHERE x.id=j.execution_id AND j.job_id=$1 AND j.kind='step' AND j.external_step
- AND j.attempt=$2 AND j.worker_id=$3 AND j.lease_until>clock_timestamp() AND x.status='running'
+	err := pool.QueryRow(ctx, lockDispatch+`
+ UPDATE jobs j SET lease_until=least(x.deadline,clock_timestamp()+interval '30 seconds')
+ FROM held h JOIN executions x ON x.id=h.execution_id
+ WHERE j.job_id=h.job_id AND h.external_step AND h.lease_until>clock_timestamp() AND x.status='running'
  AND x.deadline>clock_timestamp() AND `+permitted+`
- RETURNING x.id::text,j.task_key,j.binding,x.preview`, jobID, attempt, ticket).Scan(&c.RunID, &c.Task, &in, &preview)
+ RETURNING x.id::text,j.task_key,j.binding,x.preview`, jobID, attempt, ticket, c.Kind).Scan(&c.RunID, &c.Task, &in, &preview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrLeaseLost
 	}
@@ -130,8 +131,9 @@ func CompleteStep(ctx context.Context, pool *pgxpool.Pool, c Claim, out executor
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `SELECT 1 FROM jobs WHERE job_id=$1 AND execution_id=$2 AND task_key=$3 AND external_step AND kind='step'
-    AND worker_id=$4 AND attempt=$5 AND lease_until>clock_timestamp() FOR UPDATE`, c.JobID, c.RunID, c.Task, c.WorkerID, c.Attempt)
+		tag, err := tx.Exec(ctx, lockDispatch+`
+ SELECT 1 FROM held WHERE execution_id=$5 AND task_key=$6 AND external_step AND lease_until>clock_timestamp()`,
+			c.JobID, c.Attempt, c.WorkerID, c.Kind, c.RunID, c.Task)
 		if err != nil {
 			return err
 		}
@@ -139,8 +141,11 @@ func CompleteStep(ctx context.Context, pool *pgxpool.Pool, c Claim, out executor
 			return ErrLeaseLost
 		}
 		if temporary(out.Error) && c.Attempt < maxAttempts {
-			_, err = tx.Exec(ctx, `UPDATE jobs SET worker_id=NULL,binding=NULL,lease_until=clock_timestamp(),
-   available_at=clock_timestamp()+make_interval(secs=>$2) WHERE job_id=$1`, c.JobID, c.Attempt)
+			tag, err = tx.Exec(ctx, `UPDATE jobs SET worker_id=NULL,binding=NULL,lease_until=clock_timestamp(),
+   available_at=clock_timestamp()+make_interval(secs=>$2) WHERE job_id=$1 AND lease_until>clock_timestamp()`, c.JobID, c.Attempt)
+			if err == nil && tag.RowsAffected() != 1 {
+				return ErrLeaseLost
+			}
 			return err
 		}
 		a, err := loadActivation(ctx, tx, c)

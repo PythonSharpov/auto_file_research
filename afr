@@ -18,13 +18,13 @@ done
 
 fail() { printf 'afr: %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'Usage: ./afr doctor|setup|admin {create|recover}|up|down|reconcile|search-reindex|runner|check|verify|test {ingest|sandbox|engine|editor|search|e2e|all}'
-
+    printf '%s\n' 'Запуск в одном терминале: ./afr start (Ctrl+C для остановки)' \
+        'Usage: ./afr start|doctor|setup|admin {create|recover}|up|down|reconcile|search-reindex|runner|check|verify|test {ingest|sandbox|engine|editor|search|e2e|acceptance|all}'
 }
 
 prerequisites() {
     local tool version platform
-    [[ "$OSTYPE" == linux* ]] || fail 'Use Bash on Linux or inside WSL2.'
+    [[ "$OSTYPE" == linux* ]] || fail 'Нужен Bash в Linux или WSL2. В Windows запустите Start-AFR.cmd.'
     (( BASH_VERSINFO[0] >= 4 )) || fail 'Install Bash >= 4.'
     for tool in docker openssl realpath mktemp; do
         command -v "$tool" >/dev/null || fail "Missing $tool. See docs/operations.md."
@@ -92,6 +92,8 @@ read_local_config() {
     [[ "$project" =~ ^afr-[a-z0-9_-]+$ ]] || fail 'Check COMPOSE_PROJECT_NAME in .env.'
     [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) ||
         fail 'AFR_PORT must be 1..65535.'
+    [[ "$runner_port" =~ ^[1-9][0-9]{0,4}$ ]] && (( runner_port <= 65535 && runner_port != port )) ||
+        fail 'AFR_RUNNER_PORT must be 1..65535 and different from AFR_PORT.'
     local unsafe_path='[$#:"'\''\]'
     [[ -n "$inbox" && ! "$inbox" =~ $unsafe_path ]] ||
         fail 'Use a plain Linux path in WATCH_DIR. See docs/operations.md.'
@@ -135,7 +137,7 @@ doctor() {
     openssl version
     docker version --format 'Docker {{.Server.Version}} ({{.Server.Os}})'
     docker compose version
-    echo 'Directories: OK. Start ./afr runner separately after ./afr up.'
+    echo 'Каталоги проверены.'
 }
 
 prepare_database() {
@@ -161,7 +163,7 @@ start_services() {
         stack ps -a
         fail 'Readiness failed. Inspect api, worker and watcher logs. See docs/operations.md.'
     fi
-    echo 'api: ready | worker: active | watcher: active | runner: start ./afr runner'
+    echo 'API, очередь и наблюдатель готовы.'
 }
 
 build_runner() {
@@ -189,6 +191,64 @@ wait_runner() {
     done
     tail -n 8 "$scratch/runner.log"
     fail 'Sandbox readiness failed.'
+}
+
+# The start command only owns a stopped installation. Leave existing manual
+# sessions intact and release the lock even after an interrupted first start.
+stop_local() {
+    local status=$?
+    trap - EXIT INT TERM
+    if [[ -n "${runner_pid:-}" ]]; then
+        kill -TERM "$runner_pid" 2>/dev/null || true
+        wait "$runner_pid" || true
+    fi
+    if [[ "${started:-no}" == yes ]]; then
+        stack down || status=1
+    fi
+    if [[ "${scratch:-}" =~ ^/tmp/afr-start\.[a-zA-Z0-9]{10}$ ]]; then
+        rm -rf -- "$scratch" || status=1
+    fi
+    exit "$status"
+}
+
+start_local() {
+    local running initialized
+    runner_pid=
+    started=no
+    command -v flock >/dev/null || fail 'Установите util-linux (flock).'
+    exec {lock}<"$root"
+    flock -n "$lock" || fail 'Для этого каталога уже запущен ./afr start.'
+    if [[ ! -e "$config" ]]; then create_local_config; fi
+    read_local_config
+    running=$(stack ps --status running -q web api worker watcher dispatch)
+    [[ -z "$running" ]] || fail 'Сервисы уже запущены. Для ручного режима используйте ./afr runner. Перед переходом в ./afr start остановите их через ./afr down.'
+    doctor
+    if (exec 3<>"/dev/tcp/127.0.0.1/$runner_port") 2>/dev/null; then
+        fail "127.0.0.1:$runner_port занят. Укажите свободный AFR_RUNNER_PORT в .env."
+    fi
+    scratch=$(mktemp -d /tmp/afr-start.XXXXXXXXXX)
+    trap stop_local EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    echo 'Подготовка приложения и проверка базы данных…'
+    started=yes
+    prepare
+    initialized=$(stack exec -T db psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d afr \
+        -c "SELECT EXISTS(SELECT 1 FROM users WHERE role IN ('viewer','analyst','editor','admin'))")
+    case "$initialized" in
+        f) echo 'Первый запуск. Создайте пароль учётной записи admin.'; "$root/afr" admin create ;;
+        t) ;;
+        *) fail 'Не удалось определить состояние учётных записей.' ;;
+    esac
+    start_services
+    echo 'Подготовка изолированного исполнителя Python и YARA…'
+    build_runner
+    launch_runner > "$scratch/runner.log" 2>&1
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    wait_runner
+    printf '\nAFR ready: http://127.0.0.1:%s/\nВходящая папка: %s\nОстановка с сохранением данных: Ctrl+C\n' "$port" "$inbox"
+    wait "$runner_pid"
 }
 
 test_recovery() {
@@ -222,6 +282,9 @@ cleanup_suite() {
             kill -TERM "$runner_pid" 2>/dev/null || true
             wait "$runner_pid" || true
         fi
+        if [[ -f "$scratch/runner.log" ]]; then
+            grep -oE 'image probe (attempt=[12] )?reason=(timeout|runner_unavailable|isolation_unavailable|invalid_result|memory_limit|version_mismatch|other)$' "$scratch/runner.log" || true
+        fi
         if [[ "$with_runner" == yes && "$started" == yes ]]; then
             while read -r tag; do
                 if [[ "$tag" == "$project-env-"*:local ]]; then docker image rm "$tag" || status=1; fi
@@ -243,10 +306,11 @@ cleanup_suite() {
 }
 
 suite() (
-    local kind=$1 scratch started=no with_runner=no
-    if [[ "$kind" == sandbox || "$kind" == engine || "$kind" == editor || "$kind" == search ]]; then
-        with_runner=yes
-    fi
+    local kind=$1 scratch started=no with_runner=no qa=no
+    case "$kind" in
+        sandbox|engine|editor|search) with_runner=yes ;;
+        golden|dual|table|load1|load4|intake) with_runner=yes; qa=yes ;;
+    esac
     project="afr-test-$(openssl rand -hex 8)"
     scratch=$(mktemp -d /tmp/afr-test.XXXXXXXXXX)
     trap cleanup_suite EXIT
@@ -263,13 +327,14 @@ suite() (
     export AFR_TEST_ORIGIN=',http://127.0.0.1'
     extra=(-f "$root/infra/compose.test.yaml")
     printf '\n=== %s | isolated project %s ===\n' "$kind" "$project"
+    if [[ "$qa" == yes ]]; then qa_setup; fi
     stack config --quiet
     started=yes
     case "$kind" in
         check) stack build api go-check web-check ;;
         ingest) stack build api go-check ;;
         search) stack build api web browser go-check ;;
-        e2e|sandbox|engine|editor) stack build api web browser ;;
+        e2e|sandbox|engine|editor|golden|dual|table|load1|load4|intake) stack build api web browser ;;
     esac
     prepare_database
     case "$kind" in
@@ -281,7 +346,7 @@ suite() (
         ingest)
             stack run --rm --no-deps -T go-check go test -count=1 -race -v ./...
             ;;
-        e2e|sandbox|engine|editor|search)
+        e2e|sandbox|engine|editor|search|golden|dual|table|load1|load4|intake)
             if [[ "$kind" == search ]]; then
                 stack run --rm --no-deps -T go-check go test -count=1 -race -v -run 'Test(Search|S05|Projection)' ./internal/search ./internal/server ./internal/runner
             fi
@@ -292,7 +357,11 @@ suite() (
                 export XDG_CACHE_HOME="$scratch/cache"
                 launch_runner > "$scratch/runner.log" 2>&1
                 wait_runner
-                stack run --rm --no-deps -T browser python -m pytest -ra -p no:cacheprovider "$kind"
+                if [[ "$qa" == yes ]]; then
+                    qa_run
+                else
+                    stack run --rm --no-deps -T browser python -m pytest -ra -p no:cacheprovider "$kind"
+                fi
                 if [[ "$kind" == sandbox ]]; then test_recovery; fi
             else
                 stack run --rm --no-deps -T browser
@@ -301,21 +370,33 @@ suite() (
     esac
 )
 
+all_tests() {
+    local group
+    for group in ingest sandbox engine editor search e2e; do suite "$group"; done
+    acceptance all
+}
+
 case "${1:-}" in
     -h|--help|help) usage; exit 0 ;;
     test)
-        [[ $# == 2 ]] || fail 'Specify one suite: ingest, sandbox, engine, editor, search, e2e, all.'
-        case "$2" in
-            ingest|sandbox|engine|editor|search|e2e|all) ;;
-            *) fail 'Unavailable suite. Supported suites: ingest, sandbox, engine, editor, search, e2e and all.' ;;
+        case "${2:-}" in
+            acceptance)
+                [[ $# -le 3 && "${3:-all}" =~ ^(golden|dual|table|intake|load1|load4|upgrades|all)$ ]] ||
+                    fail 'Use test acceptance [golden|dual|intake|table|load1|load4|upgrades|all]' ;;
+            ingest|sandbox|engine|editor|search|e2e|all) [[ $# == 2 ]] || fail 'Specify one test suite.' ;;
+            *) fail 'Unavailable suite. Supported suites: ingest, sandbox, engine, editor, search, e2e, acceptance and all.' ;;
         esac
         ;;
     admin) [[ $# == 2 && ( "$2" == create || "$2" == recover ) ]] || fail 'Use admin create or admin recover.' ;;
-    doctor|setup|up|down|reconcile|search-reindex|runner|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
+    start|doctor|setup|up|down|reconcile|search-reindex|runner|check|verify) [[ $# == 1 ]] || fail 'Unexpected arguments.' ;;
     *) usage >&2; exit 2 ;;
 esac
 prerequisites
+if [[ "$1" == verify || "$1" == test ]]; then
+    source "$root/tests/acceptance/run.sh"
+fi
 case "$1" in
+    start) start_local ;;
     doctor) doctor ;;
     setup)
         if [[ ! -e "$config" ]]; then create_local_config; fi
@@ -330,11 +411,11 @@ case "$1" in
         read_local_config
         stack up -d --wait --wait-timeout 120 db
         if [[ -t 0 ]]; then
-            IFS= read -rs -p 'New password for admin (12..256 characters): ' pass
+            IFS= read -rs -p 'Пароль admin (12–256 символов): ' pass
             printf '\n'
-            IFS= read -rs -p 'Repeat password: ' confirm
+            IFS= read -rs -p 'Повторите пароль: ' confirm
             printf '\n'
-            [[ "$pass" == "$confirm" ]] || fail 'Passwords do not match.'
+            [[ "$pass" == "$confirm" ]] || fail 'Пароли не совпадают. Повторите запуск.'
         else
             IFS= read -r pass || fail 'Read one line from stdin.'
         fi
@@ -346,7 +427,7 @@ case "$1" in
         read_local_config
         prepare
         start_services
-        echo "Open http://127.0.0.1:$port/"
+        echo "Откройте http://127.0.0.1:$port/ и выполните ./afr runner во втором терминале."
         ;;
     runner)
         read_local_config
@@ -366,16 +447,12 @@ case "$1" in
         stack run --rm --no-deps -T worker reconcile
         ;;
     check) suite check ;;
-    verify) suite check; suite ingest; suite sandbox; suite engine; suite editor; suite search; suite e2e ;;
+    verify) suite check; all_tests ;;
     test)
         if [[ "$2" == all ]]; then
-            echo 'Implemented suites: ingest, sandbox, engine, editor, search, e2e'
-            suite ingest
-            suite sandbox
-            suite engine
-            suite editor
-            suite search
-            suite e2e
+            all_tests
+        elif [[ "$2" == acceptance ]]; then
+            acceptance "${3:-all}"
         else
             suite "$2"
         fi

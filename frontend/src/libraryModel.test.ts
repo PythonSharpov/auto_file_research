@@ -1,6 +1,22 @@
 import { expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { separator, sourceText, previousExample } from "./libraryModel";
+import {
+  libraryRequest,
+  separator,
+  sourceText,
+  previousExample,
+} from "./libraryModel";
+
+it("replays only an unacknowledged library write with identical input", () => {
+  const draft = { name: "alpha", source: "sample" };
+  const lost = libraryRequest("modules", draft);
+  expect(libraryRequest("modules", { ...draft }, lost).key).toBe(lost.key);
+  expect(libraryRequest("rules", draft, lost).key).not.toBe(lost.key);
+  expect(
+    libraryRequest("modules", { ...draft, source: "edited" }, lost).key,
+  ).not.toBe(lost.key);
+  expect(libraryRequest("modules", draft).key).not.toBe(lost.key);
+});
 
 it("keeps the original UTF-8 CRLF text on import and edit", () => {
   const src = "rule test {\r\n  condition: true\r\n}\r\n";

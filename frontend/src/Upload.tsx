@@ -38,7 +38,25 @@ export function Upload({
   const busy = progress !== null;
 
   useEffect(() => {
+    function leave(event: Event) {
+      if (
+        controller.current &&
+        !confirm(
+          "Идёт отправка файлов. Если уйти сейчас, результат загрузки придётся проверить в архиве. Покинуть страницу?",
+        )
+      )
+        event.preventDefault();
+    }
+    function unload(event: BeforeUnloadEvent) {
+      if (!controller.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("afr:leave", leave);
+    window.addEventListener("beforeunload", unload);
     return () => {
+      window.removeEventListener("afr:leave", leave);
+      window.removeEventListener("beforeunload", unload);
       controller.current?.abort();
     };
   }, []);
@@ -49,7 +67,9 @@ export function Upload({
     const job = new AbortController();
     controller.current = job;
     setProgress(0);
-    setRows(source);
+    const next = [...source];
+    for (const index of indices) next[index] = { file: source[index]!.file };
+    setRows(next);
     setError("");
     setRetry(undefined);
     try {
@@ -60,11 +80,12 @@ export function Upload({
         setProgress,
         job.signal,
       );
-      const next = [...source];
+      if (job.signal.aborted) return;
+      const completed = [...next];
       indices.forEach((index, pos) => {
-        next[index] = { ...source[index]!, result: response.items[pos] };
+        completed[index] = { ...source[index]!, result: response.items[pos] };
       });
-      setRows(next);
+      setRows(completed);
       onSuccess();
     } catch (cause) {
       if (job.signal.aborted) return;
@@ -77,7 +98,7 @@ export function Upload({
   }
 
   function start(files: FileList | null) {
-    if (!files?.length || busy) return;
+    if (!files?.length || busy || controller.current) return;
     const source = Array.from(files, (file) => ({ file }));
     void send(source, { indices: source.map((_, i) => i), key: requestKey() });
   }
@@ -109,8 +130,8 @@ export function Upload({
             {dragging ? "Отпустите для загрузки" : "Перетащите файлы сюда"}
           </h2>
           <p>
-            Новые файлы попадут в очередь анализа. Дубликаты сохранят свою
-            историю.
+            Новые файлы попадут в очередь анализа. Для копии сохранится
+            поступление без повторного запуска.
           </p>
         </div>
         <input
@@ -149,7 +170,11 @@ export function Upload({
               <button
                 className="icon"
                 aria-label="Скрыть результаты"
-                onClick={() => setRows([])}
+                onClick={() => {
+                  setRows([]);
+                  setRetry(undefined);
+                  setError("");
+                }}
               >
                 <X />
               </button>
@@ -164,6 +189,16 @@ export function Upload({
           )}
           {retry && (
             <Notice retry={() => void send(rows, retry)}>{error}</Notice>
+          )}
+          {!busy && !error && rows.length > 1 && (
+            <p className="upload-summary">
+              Новых файлов ·{" "}
+              {rows.filter((row) => row.result?.status === "new").length}
+              {" · Дубликатов · "}
+              {rows.filter((row) => row.result?.status === "duplicate").length}
+              {" · Отклонено · "}
+              {rows.filter((row) => row.result?.status === "rejected").length}
+            </p>
           )}
           <ul>
             {rows.map(({ file, result }, index) => (
