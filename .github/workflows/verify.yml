@@ -10,9 +10,31 @@ permissions:
   contents: read
 
 jobs:
+  acceptance:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [golden, dual, intake, table, load1, load4, upgrades]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./afr test acceptance ${{ matrix.profile }}
+      - if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: acceptance-${{ matrix.profile }}
+          path: test-results/acceptance.*
+          if-no-files-found: error
+          retention-days: 7
+
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -21,6 +43,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           path: afr project
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Validate CLI and install from scratch
@@ -53,7 +76,22 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q '<html'
 
       - name: Check migrations, Go race detector, Docker sandbox, runtime recovery, graph engine, editor and archive search
-        run: ./afr verify
+        run: |
+          if [[ "${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}" == true ]]; then
+            ./afr check
+            for suite in ingest sandbox engine editor search e2e; do ./afr test "$suite"; done
+          else
+            ./afr verify
+          fi
+
+      - name: Save synthetic acceptance evidence
+        if: success() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: acceptance-${{ github.sha }}
+          path: afr project/test-results/acceptance.*
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify the original stack, watch directory and restart
         run: |
