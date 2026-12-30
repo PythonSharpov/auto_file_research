@@ -10,8 +10,11 @@ acceptance() {
     printf '\n=== acceptance | %s | %s ===\n' "$(git rev-parse HEAD)" "$results"
     {
         git rev-parse HEAD
+        git --version
+        python3 --version
+        printf 'Bash %s\n' "$BASH_VERSION"
         uname -smr
-        docker version --format '{{.Server.Version}}'
+        docker version --format 'Docker {{.Server.Version}}'
         docker compose version
         docker info --format 'Docker CPUs={{.NCPU}} RAM={{.MemTotal}}'
         grep -m1 -E 'model name|Hardware' /proc/cpuinfo || true
@@ -20,7 +23,9 @@ acceptance() {
         if [[ "$1" != all && "$1" != "$profile" ]]; then continue; fi
         printf 'Starting acceptance/%s\n' "$profile"
         if [[ "$profile" == upgrades ]]; then
-            bash "$root/tests/acceptance/upgrades.sh"
+            bash "$root/tests/acceptance/upgrades.sh" | awk -v report="$results/upgrades.txt" '
+                /^(PR1:|V2-04:|Restore:|Q01\/Q20 PASS|Q20: interrupted)/ { print > report }
+                { print }'
         else
             suite "$profile"
         fi
@@ -101,6 +106,8 @@ SQL
 qa_run() {
     case "$kind" in
         golden)
+            stack exec -T db psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d afr \
+                < "$root/tests/acceptance/schema.sql" | tee "$AFR_EVIDENCE/schema.txt"
             qa_pytest golden acceptance/test_golden.py
             stack stop web watcher worker dispatch api
             prepare_database
