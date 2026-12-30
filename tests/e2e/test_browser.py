@@ -348,6 +348,45 @@ def test_g06_g11_g16_access_roles_and_upload_attribution(page: Page, browser):
         other.close()
 
 
+def test_q13_upload_actor_comes_from_authenticated_account(page: Page):
+    admin = page.request.get("/api/v1/auth/session").json()["user"]
+    username, password = "sender-" + uuid4().hex, uuid4().hex
+    created = page.request.post(
+        "/api/v1/users",
+        headers=headers(page),
+        data={"login": username, "password": password, "role": "analyst"},
+    )
+    assert created.status == 201
+    sender_id = created.json()["id"]
+    page.get_by_role("button", name="Выйти").click()
+    login(page, username, password)
+    auth = {"Authorization": "Bearer " + issue_key(page)}
+    data = uuid4().bytes
+    ref = "/api/v1/files/" + hashlib.sha256(data).hexdigest()
+    file = sample("identity.bin", data)
+    # A multipart author field must reject the entire batch, including the valid file.
+    refused = page.request.post(
+        "/api/v1/files", headers=auth, multipart={"files": file, "actor_id": admin["id"]}
+    )
+    assert refused.status == 422 and refused.json()["code"] == "missing_files"
+    assert page.request.get(ref).status == 404
+
+    receipt = page.request.post(
+        "/api/v1/files",
+        headers={**auth, "X-Actor-ID": admin["id"], "X-Actor-Login": admin["login"]},
+        params={"actor_id": admin["id"], "actor_login": admin["login"], "channel": "watcher"},
+        multipart={"files": file},
+    )
+    assert receipt.status == 202
+    upload, = page.request.get(ref + "/uploads").json()["items"]
+    assert (upload["actor_id"], upload["actor_login"], upload["channel"]) == (
+        sender_id, username, "rest"
+    )
+    run, = page.request.get(ref + "/runs").json()["items"]
+    assert run["run_id"] == receipt.json()["items"][0]["run_id"]
+    assert (run["requested_by"], run["requested_by_login"]) == (sender_id, username)
+
+
 def test_g12_profile_key_lifecycle_and_password_rotation(page: Page):
     username, password, new_password = (
         "analyst-" + uuid4().hex,

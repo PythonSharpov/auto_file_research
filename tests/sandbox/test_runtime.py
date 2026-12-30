@@ -93,6 +93,19 @@ def test_library_ui(rt):
         "name": "requirements.txt", "mimeType": "text/plain", "buffer": b"packaging==25.0\r\n"
     })
     expect(page.get_by_label("Название", exact=True)).to_have_value("requirements")
+    # Q09. A conflicting pin fails deterministically before the installer starts.
+    button("packaging==24.2").click()
+    with page.expect_response(lambda r: r.request.method == "POST" and
+                              r.url.endswith("/api/v1/environments")) as refused:
+        button("Собрать окружение").click()
+    assert refused.value.status == 422 and refused.value.json()["code"] == "requirements"
+    alert = page.locator(".lib-content").get_by_role("alert")
+    expect(alert).to_contain_text("Строка 2. Конфликт версий пакета.")
+    page.once("dialog", lambda prompt: prompt.accept())
+    page.locator("input[type=file]").set_input_files({
+        "name": "requirements.txt", "mimeType": "text/plain", "buffer": b"packaging==25.0\r\n"
+    })
+    expect(alert).to_have_count(0)
     button("Собрать окружение").click()
     expect(result).to_contain_text("packaging==25.0", timeout=90000)
     page.get_by_role("link", name="Модули", exact=True).click()
@@ -112,6 +125,12 @@ def test_library_ui(rt):
     page.get_by_label("Образец из архива").fill(rt.sha)
     button("Запустить пробу").click()
     expect(result).to_contain_text('"value": "25.0"', timeout=30000)
+    # Same Python version, no requirements. Never rely on an arbitrary import error.
+    bare = rt.post("modules", name="bare packaging probe", environment=rt.bare, purpose="action",
+                   source="""def run(path, meta, prev):
+    import importlib.util
+    return importlib.util.find_spec('packaging') is None""")
+    assert rt.trial("action", revision=bare["id"])["payload"]["result"]["value"] is True
     page.get_by_role("link", name="Правила", exact=True).click()
     expect(page.get_by_role("heading", name="Новое правило YARA")).to_be_visible()
     src = b"rule alpha {\r\n    condition: true\r\n}\r\n"
@@ -201,6 +220,18 @@ def test_yara(rt):
     assert diagnostic["rule_id"] == broken and "payload" not in diagnostic
     rt.trial("yara", "yara_syntax", source='include "bad.yar"')
     assert rt.trial("yara", source="rule miss { condition: false }")["payload"]["route"] == "Default"
+
+
+def test_q05_invalid_yara_cannot_publish(rt):
+    rid = rt.post("rules", name="Broken rule", source="rule invalid { condition: }")["id"]
+    path = f"rules/{rid}"
+    diagnostic = rt.wait(rt.post(path + "/validate"), "yara_syntax")
+    assert diagnostic["rule_id"] == rid
+    response = rt.client.post(f"/api/v1/{path}/publish", headers=rt.headers)
+    assert response.status == 409
+    card = rt.client.get(f"/api/v1/{path}").json()
+    assert card["status"] == "failed" and card["error_code"] == "yara_syntax"
+    assert not card["published"]
 
 
 def test_yara_deadline(rt):

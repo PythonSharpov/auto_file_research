@@ -210,6 +210,13 @@ def inspect_editor(page, nodes, document):
         "Скрыто узлов · 13, правил · 2, условий · 2, действий · 2")
     expect(canvas_node(page, nodes["start2"])).to_contain_text(
         "Скрыто узлов · 14, правил · 2, условий · 3, действий · 1")
+    button(page, "start1 Включён").click()
+    button(page, "Раскрыть ветвь").click()
+    expect(canvas_node(page, nodes["finish"])).to_have_count(1)
+    expect(canvas_node(page, nodes["A"])).to_have_count(1)
+    expect(canvas_node(page, nodes["B"])).to_have_count(0)
+    button(page, "Свернуть ветвь").click()
+    expect(canvas_node(page, nodes["finish"])).to_have_count(0)
     find = page.get_by_label("Найти в схеме")
     find.fill("finish")
     find.press("Enter")
