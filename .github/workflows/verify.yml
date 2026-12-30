@@ -117,6 +117,31 @@ jobs:
           test -f "$file"
           test -z "$(git status --porcelain)"
 
+      - name: Check single-command startup, exclusive ownership and clean shutdown
+        run: |
+          ./afr down
+          log="$RUNNER_TEMP/afr-start.log"
+          ./afr start </dev/null >"$log" 2>&1 &
+          pid=$!
+          stop_local() {
+            kill -TERM "$pid" 2>/dev/null || true
+            wait "$pid" || test "$?" -eq 143
+          }
+          trap stop_local EXIT
+          for _ in {1..480}; do
+            if grep -q '^AFR ready:' "$log"; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          grep -q '^AFR ready:' "$log"
+          if ./afr start </dev/null; then exit 1; fi
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          trap - EXIT
+          stop_local
+          test -z "$(docker compose ps -q)"
+          test -f "$RUNNER_TEMP/afr inbox/ci.txt"
+          test -z "$(git status --porcelain)"
+
       - name: Save synthetic acceptance evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
