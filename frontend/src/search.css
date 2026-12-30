@@ -61,6 +61,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  font-size: 16px;
+}
+.search-list strong bdi {
+  min-width: 0;
 }
 .search-list a {
   justify-self: start;
@@ -69,9 +73,36 @@
 .search-list p {
   font-size: 14px;
 }
+.search-count,
+.search-file {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.search-count {
+  justify-content: space-between;
+  font-weight: 550;
+  color: inherit;
+}
+.search-count span {
+  color: var(--muted);
+  font-weight: 450;
+}
+.search-file code {
+  user-select: all;
+  line-height: 1.5;
+}
+.archive-search .search-list .lib-actions {
+  gap: 8px 18px;
+}
+.archive-search .search-list .lib-actions > a {
+  min-height: 34px;
+}
 .search-match {
   background: #f5f7fb;
   border-radius: 8px;
+  border-left: 3px solid #8a9ff6;
   padding: 10px 14px;
   color: var(--muted);
   font-size: 14px;
@@ -80,7 +111,12 @@
   display: block;
   white-space: pre-wrap;
   color: #18213c;
-  font-size: 14px;
+  font:
+    14px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 .archive-search progress {
   width: 100%;
@@ -88,4 +124,27 @@
 }
 .search-list .pairs {
   margin-top: 12px;
+}
+@media (max-width: 600px) {
+  .search-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 14px;
+  }
+  .search-tabs a {
+    padding: 10px 4px;
+  }
+  .search-list .pairs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .search-list .pairs dd {
+    margin-bottom: 8px;
+  }
+  .search-list strong {
+    align-items: start;
+  }
+  .search-list .row {
+    gap: 6px 12px;
+  }
 }

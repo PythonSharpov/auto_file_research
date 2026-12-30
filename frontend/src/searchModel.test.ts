@@ -13,6 +13,25 @@ function form(values: Record<string, string>) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("archive search requests", () => {
+  it("explains truncated hashes and backwards ranges before sending a request", () => {
+    expect(() => searchInput(form({ hash: sha256.slice(0, 12) }))).toThrow(
+      "полный",
+    );
+    const md5 = "A".repeat(32);
+    expect(searchInput(form({ hash: md5 })).body).toEqual({ hash: md5 });
+    expect(() =>
+      searchInput(form({ min_size: "1", max_size: "0" }), "files"),
+    ).toThrow("размер");
+    expect(() =>
+      searchInput(
+        form({
+          checked_from: "2026-03-01T22:00",
+          checked_to: "2026-03-01T22:00",
+        }),
+        "scans",
+      ),
+    ).toThrow("интервала");
+  });
   it("uses only the complete trimmed hash on the hash tab", () => {
     expect(
       searchInput(

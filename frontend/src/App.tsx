@@ -18,6 +18,7 @@ const Library = lazy(() => import("./Library"));
 export function App() {
   const [session, setSession] = useState<Session | null>();
   const [issue, setIssue] = useState("");
+  const [leaving, setLeaving] = useState(false);
   const [route, setRoute] = useState(location.hash);
   const [lastSearch, setLastSearch] = useState("");
   const search = searchRoute(route);
@@ -42,6 +43,7 @@ export function App() {
         setSession(null);
       });
     function expired() {
+      setLastSearch("");
       setIssue("Сеанс завершён. Войдите снова.");
       setSession(null);
     }
@@ -113,12 +115,15 @@ export function App() {
   }, [session]);
   function clearSession() {
     setSession(null);
+    setLastSearch("");
     setIssue("");
     location.hash = "/";
   }
   async function logout() {
+    if (leaving) return;
     if (!window.dispatchEvent(new Event("afr:leave", { cancelable: true })))
       return;
+    setLeaving(true);
     try {
       if (session) await api.logout(session.csrf_token);
     } catch (cause) {
@@ -126,6 +131,8 @@ export function App() {
         setIssue(messageOf(cause));
         return;
       }
+    } finally {
+      setLeaving(false);
     }
     clearSession();
   }
@@ -172,7 +179,12 @@ export function App() {
             <UserRound />
             <span>{session.user.login}</span>
           </a>
-          <button className="plain logout" onClick={logout} aria-label="Выйти">
+          <button
+            className="plain logout"
+            onClick={logout}
+            disabled={leaving}
+            aria-label="Выйти"
+          >
             <LogOut />
             <span>Выйти</span>
           </button>
@@ -249,8 +261,8 @@ export function App() {
           key={route}
           csrf={session.csrf_token}
           canAnalyze={!!intakeToken}
-          runId={query.get("run") ?? undefined}
-          activationId={query.get("step") ?? undefined}
+          runId={query.get("run")?.match(/^[a-f0-9-]{36}$/)?.[0]}
+          activationId={query.get("step")?.match(/^[a-f0-9-]{36}$/)?.[0]}
           backTo={fromSearch}
           batchId={query.get("batch") ?? undefined}
           position={query.get("position") ?? undefined}

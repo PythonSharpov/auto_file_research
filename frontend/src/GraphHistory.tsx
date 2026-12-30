@@ -32,6 +32,22 @@ const kinds: Record<string, string> = {
 
 const id = (value: string) => value.slice(0, 8);
 
+function stepLabel(
+  snapshot: Schema["GraphSnapshot"],
+  step: Schema["GraphStep"],
+) {
+  let doc = snapshot.root;
+  for (const occurrence of step.instance_path) {
+    const version = doc.nodes.find((node) => node.id === occurrence)?.group_id;
+    const group = version && snapshot.groups[version];
+    if (!group) return step.node_id;
+    doc = group;
+  }
+  return (
+    doc.nodes.find((node) => node.id === step.node_id)?.name || step.node_id
+  );
+}
+
 function parentLabel(
   parent: string,
   page: Schema["StepPage"] | Schema["ResultPage"],
@@ -133,6 +149,7 @@ function StepBody({
   const poll = useCallback(() => live, [live]);
   const { data, loading, error, refresh } = useData(load, poll);
   const step = data?.step;
+  const label = data && step ? stepLabel(data.snapshot, step) : undefined;
   const [yara, setYara] = useState(false);
   const terminal =
     step?.finished_at &&
@@ -165,8 +182,16 @@ function StepBody({
           <dl className="pairs">
             <dt>Узел</dt>
             <dd>
-              <bdi>{step.node_id}</bdi> · {kinds[step.kind] ?? step.kind}
+              <bdi>{label}</bdi> · {kinds[step.kind] ?? step.kind}
             </dd>
+            {label !== step.node_id && (
+              <>
+                <dt>ID узла</dt>
+                <dd>
+                  <code>{step.node_id}</code>
+                </dd>
+              </>
+            )}
             <dt>Старт</dt>
             <dd>
               <bdi>{step.start_id}</bdi>
@@ -398,10 +423,13 @@ function Timeline({
                       <span className="step-index">{row.seq}</span>
                       <span className="step-name">
                         <strong>
-                          <bdi>{row.node_id}</bdi>
+                          <bdi className="step-identifier" title={row.node_id}>
+                            {row.node_id}
+                          </bdi>
                         </strong>
                         <span>
-                          {kinds[row.kind] ?? row.kind} · {row.start_id}
+                          {kinds[row.kind] ?? row.kind} ·{" "}
+                          <span title={row.start_id}>{id(row.start_id)}</span>
                           {row.parent_activation_id &&
                             " · " + parentLabel(row.parent_activation_id, data)}
                         </span>
@@ -429,7 +457,10 @@ function Timeline({
                   ) : (
                     <div className="action-value">
                       <strong>
-                        {row.node_id} · {row.module_name || row.module_id}{" "}
+                        <bdi className="step-identifier" title={row.node_id}>
+                          {row.node_id}
+                        </bdi>{" "}
+                        · {row.module_name || row.module_id}{" "}
                         {row.module_version && "v" + row.module_version}
                       </strong>
                       <div className="subtle">
@@ -471,7 +502,11 @@ function Timeline({
                 onFilter={onFilter}
               />
             )}
-          <Pagination nav={nav} next={data.next_cursor} />
+          <Pagination
+            nav={nav}
+            next={data.next_cursor}
+            onNavigate={() => select("")}
+          />
         </>
       )}
     </>

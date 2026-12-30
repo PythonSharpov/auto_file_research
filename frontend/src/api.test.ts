@@ -12,6 +12,39 @@ import {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("request contract", () => {
+  it("ignores an old unauthorized response after a new login", async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal("window", { dispatchEvent });
+    let respond!: (response: Response) => void;
+    const late = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockReturnValueOnce(late)
+        .mockResolvedValueOnce(Response.json({ csrf_token: "new" })),
+    );
+    const files = api.files("", new AbortController().signal);
+    await api.login("viewer", "example-password");
+    respond(Response.json({}, { status: 401 }));
+    await expect(files).rejects.toMatchObject({ name: "AbortError" });
+    expect(dispatchEvent).not.toHaveBeenCalled();
+  });
+  it("does not refresh the role from an abandoned request", async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal("window", { dispatchEvent });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({}, { status: 403 })),
+    );
+    const c = new AbortController();
+    const response = api.users(c.signal);
+    c.abort();
+    await expect(response).rejects.toMatchObject({ name: "AbortError" });
+    expect(dispatchEvent).not.toHaveBeenCalled();
+  });
   it("encodes cursors without changing the route", async () => {
     const fetch = vi
       .fn()

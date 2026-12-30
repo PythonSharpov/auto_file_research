@@ -85,6 +85,10 @@ function Origin({ hit }: { hit: Hit }) {
   const values = {
     "ID источника": hit.source_id,
     "ID загрузившего": hit.actor_id,
+    "ID партии": hit.batch_id,
+    "ID инициатора": hit.requested_by,
+    "ID входного файла": hit.artifact_id,
+    "ID автора проверки": hit.author_id,
     "ID запуска": hit.run_id,
     "ID шага": hit.activation_id,
     "ID узла": hit.node_id,
@@ -137,8 +141,11 @@ function HitRow({ hit: h }: { hit: Hit }) {
           {when(h.time)}
         </time>
       </div>
-      <p>
-        {formatName(h.format)} · {sizeOf(h.size)} · <code>{h.sha256}</code>
+      <p className="search-file">
+        <span>
+          {formatName(h.format)} · {sizeOf(h.size)}
+        </span>
+        <code title="SHA-256">{h.sha256}</code>
       </p>
       {h.batch_id && (
         <div>
@@ -147,8 +154,8 @@ function HitRow({ hit: h }: { hit: Hit }) {
           {h.channel && channels[h.channel]}
           {" · "}
           {h.status && statuses[h.status]}
-          {" · партия "}
-          <code>{h.batch_id}</code> · позиция {h.position}
+          {" · позиция в партии "}
+          {h.position}
         </div>
       )}
       {h.activation_id && (
@@ -157,15 +164,14 @@ function HitRow({ hit: h }: { hit: Hit }) {
           {h.module_name && (
             <>
               {" "}
-              · <bdi>{h.module_name}</bdi> {h.module_version}
+              · модуль <bdi>{h.module_name}</bdi>
+              {h.module_version && " v" + h.module_version}
             </>
           )}
-          {" · вход "}
-          <code>{h.artifact_id}</code>
-          {h.requested_by && (
+          {h.artifact_id && (
             <>
-              {" "}
-              · инициатор <code>{h.requested_by}</code>
+              {" · вход "}
+              <code title={h.artifact_id}>{h.artifact_id.slice(0, 8)}</code>
             </>
           )}
         </div>
@@ -175,12 +181,6 @@ function HitRow({ hit: h }: { hit: Hit }) {
           {h.scan_kind === "archive"
             ? "YARA по байтам оригинала"
             : "YARA на входе узла"}
-          {h.author_id && (
-            <>
-              {" "}
-              · автор проверки <code>{h.author_id}</code>
-            </>
-          )}
           {h.outcome && <> · {outcomes[h.outcome] ?? h.outcome}</>}
           {h.rules?.length ? " · " + h.rules.join(", ") : null}
           {h.error_code && (
@@ -248,12 +248,17 @@ function Hits({ input, csrf }: { input: Input; csrf: string }) {
           Индекс строится. Результаты пока неполные.
         </Notice>
       )}
-      <p role="status">
+      <p role="status" className="search-count">
         {data.items.length
           ? "Совпадений на странице · " + data.items.length
           : data.building
             ? "Совпадений пока нет."
             : "Ничего не найдено."}
+        {data.items.length > 0 && (
+          <span>
+            Оригиналов · {new Set(data.items.map((item) => item.sha256)).size}
+          </span>
+        )}
       </p>
       <ul className="search-list" aria-label="Совпадения">
         {data.items.map((h) => (
@@ -396,11 +401,13 @@ function SearchForm({ tab, csrf }: { tab: Section; csrf: string }) {
             Хеш файла
             <input
               name="hash"
+              aria-label="Хеш файла"
               type="text"
               placeholder="MD5, SHA-1 или SHA-256 целиком"
               spellCheck={false}
               required
             />
+            <small>Вставьте полную контрольную сумму из карточки файла.</small>
           </label>
         )}
         <div className="lib-actions">

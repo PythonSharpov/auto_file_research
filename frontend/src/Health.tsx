@@ -38,7 +38,7 @@ export function Health() {
       : paused
         ? "Проверить сервисы"
         : ok
-          ? "Сервисы работают"
+          ? "Очередь и папка работают"
           : "Проверьте сервисы";
   return (
     <>
@@ -101,6 +101,12 @@ export function Health() {
                 <dt>Ошибок</dt>
                 <dd>{scan.failed ?? "—"}</dd>
               </dl>
+              <p>
+                Здесь показаны очередь и наблюдатель папки. Команда{" "}
+                <code>./afr start</code> также запускает исполнитель Python и
+                YARA. При ручном запуске через <code>./afr up</code> выполните{" "}
+                <code>./afr runner</code> во втором терминале.
+              </p>
               {scan.errors?.map(({ name, code }, i) => (
                 <Notice key={i}>
                   {name && (
